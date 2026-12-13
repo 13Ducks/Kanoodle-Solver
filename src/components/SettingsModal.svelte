@@ -1,11 +1,12 @@
 <script>
-    import { createEventDispatcher } from "svelte";
+    import { createEventDispatcher, tick } from "svelte";
+    import { editions, pieces } from "../lib/pieces.js";
 
     const dispatch = createEventDispatcher();
 
     export let isLightMode = false;
     export let timerEnabled = false;
-    export let fanEditionEnabled = false;
+    export let edition = "classic";
     export let findAllSolutionsEnabled = false;
     export let randomPieceCount = 2;
     export let countdownActive = false;
@@ -15,14 +16,21 @@
     let isCustomMinutes = false;
     let customMinutesInput = "";
     let customInputEl;
+    let dialog;
 
     const minuteOptions = [1, 2, 3, 4, 5];
+    $: minutes = isCustomMinutes ? Number(customMinutesInput) : selectedMinutes;
+    $: validMinutes =
+        Number.isInteger(minutes) && minutes >= 1 && minutes <= 60;
 
-    function open() {
+    async function open() {
         isOpen = true;
+        await tick();
+        dialog?.showModal();
     }
 
     function close() {
+        dialog?.close();
         isOpen = false;
         isCustomMinutes = false;
         customMinutesInput = "";
@@ -36,12 +44,9 @@
         timerEnabled = !timerEnabled;
     }
 
-    function toggleFanEdition() {
-        fanEditionEnabled = !fanEditionEnabled;
-    }
-
     function toggleFindAll() {
         findAllSolutionsEnabled = !findAllSolutionsEnabled;
+        dispatch("toggleFindAll");
     }
 
     function selectMinutes(min) {
@@ -50,43 +55,28 @@
         customMinutesInput = "";
     }
 
-    function enterCustomMinutes() {
+    async function enterCustomMinutes() {
         isCustomMinutes = true;
         customMinutesInput = "";
-        setTimeout(() => customInputEl?.focus(), 0);
-    }
-
-    function handleCustomInput(event) {
-        customMinutesInput = event.target.value.replace(/[^0-9]/g, "");
-        const value = parseInt(customMinutesInput, 10);
-        if (value && value > 0 && value <= 60) {
-            selectedMinutes = value;
-        }
+        await tick();
+        customInputEl?.focus();
     }
 
     function startChallenge() {
-        dispatch("startChallenge", { minutes: selectedMinutes });
+        if (!validMinutes) return;
+        selectedMinutes = minutes;
+        dispatch("startChallenge", { minutes });
         close();
     }
 
-    function stopChallenge() {
-        dispatch("stopChallenge");
-    }
-
-    function handleKeydown(event) {
-        if (event.key === "Escape" && isOpen) {
-            close();
-        }
-    }
-
     function handleBackdropClick(event) {
-        if (event.target === event.currentTarget) {
+        if (event.target === dialog) {
             close();
         }
     }
 </script>
 
-<svelte:window on:keydown={handleKeydown} />
+<svelte:window on:click={handleBackdropClick} />
 
 <button
     class="gear-btn"
@@ -113,10 +103,13 @@
 </button>
 
 {#if isOpen}
-    <!-- svelte-ignore a11y-click-events-have-key-events -->
-    <!-- svelte-ignore a11y-no-static-element-interactions -->
-    <div class="backdrop" on:click={handleBackdropClick}>
-        <div class="modal" role="dialog" aria-modal="true" aria-label="Settings">
+    <dialog
+        bind:this={dialog}
+        class="backdrop"
+        aria-label="Settings"
+        on:cancel={close}
+    >
+        <div class="modal">
             <div class="modal-header">
                 <h2>Settings</h2>
                 <button
@@ -156,57 +149,82 @@
                     <h3>Game</h3>
                     <div class="setting-row">
                         <span class="setting-label">Show timer</span>
-                        <!-- svelte-ignore a11y-click-events-have-key-events -->
-                        <!-- svelte-ignore a11y-no-static-element-interactions -->
-                        <div
+                        <button
                             class="switch"
                             class:on={timerEnabled}
                             on:click={toggleTimer}
                             role="switch"
+                            aria-label="Show timer"
                             aria-checked={timerEnabled}
-                            tabindex="0"
                         >
-                            <div class="switch-thumb"></div>
-                        </div>
+                            <span class="switch-thumb"></span>
+                        </button>
                     </div>
-                    <div class="setting-row">
-                        <span class="setting-label">
-                            Bonus pieces
-                            <small>Adds 2 black Fan Edition pieces</small>
-                        </span>
-                        <!-- svelte-ignore a11y-click-events-have-key-events -->
-                        <!-- svelte-ignore a11y-no-static-element-interactions -->
-                        <div
-                            class="switch"
-                            class:on={fanEditionEnabled}
-                            on:click={toggleFanEdition}
-                            role="switch"
-                            aria-checked={fanEditionEnabled}
-                            tabindex="0"
+                    <div class="setting-row edition-row">
+                        <label class="setting-label" for="edition"
+                            >Game edition</label
                         >
-                            <div class="switch-thumb"></div>
+                        <div class="edition-picker">
+                            <select
+                                id="edition"
+                                value={edition}
+                                on:change={(event) =>
+                                    dispatch(
+                                        "changeEdition",
+                                        event.currentTarget.value,
+                                    )}
+                            >
+                                {#each Object.entries(editions) as [key, option] (key)}
+                                    <option value={key}>{option.label}</option>
+                                {/each}
+                            </select>
+                            {#if editions[edition].bonus.length}
+                                <div class="bonus-preview">
+                                    Bonus pieces
+                                    {#each editions[edition].bonus as name (name)}
+                                        {@const shape = pieces[name].shape}
+                                        <svg
+                                            width={shape[0].length * 10}
+                                            height={shape.length * 10}
+                                            aria-hidden="true"
+                                        >
+                                            {#each shape as row, r (r)}
+                                                {#each row as filled, c (c)}
+                                                    {#if filled}
+                                                        <circle
+                                                            cx={c * 10 + 5}
+                                                            cy={r * 10 + 5}
+                                                            r="4.5"
+                                                            fill={pieces[name]
+                                                                .color}
+                                                            stroke="#888"
+                                                        />
+                                                    {/if}
+                                                {/each}
+                                            {/each}
+                                        </svg>
+                                    {/each}
+                                </div>
+                            {/if}
                         </div>
                     </div>
                     <div class="setting-row">
                         <span class="setting-label">
                             Find all solutions
                             <small>
-                                Counts/lists every solution instead of stopping
-                                at the first
+                                Counts or lists up to 1,000 distinct solutions
                             </small>
                         </span>
-                        <!-- svelte-ignore a11y-click-events-have-key-events -->
-                        <!-- svelte-ignore a11y-no-static-element-interactions -->
-                        <div
+                        <button
                             class="switch"
                             class:on={findAllSolutionsEnabled}
                             on:click={toggleFindAll}
                             role="switch"
+                            aria-label="Find all solutions"
                             aria-checked={findAllSolutionsEnabled}
-                            tabindex="0"
                         >
-                            <div class="switch-thumb"></div>
-                        </div>
+                            <span class="switch-thumb"></span>
+                        </button>
                     </div>
                     <div class="setting-row column">
                         <div class="setting-row-inline">
@@ -216,6 +234,7 @@
                         </div>
                         <input
                             type="range"
+                            aria-label="Random pieces"
                             min="1"
                             max="6"
                             bind:value={randomPieceCount}
@@ -235,11 +254,11 @@
                         <div class="setting-row column">
                             <span class="setting-label">Duration</span>
                             <div class="minute-chips">
-                                {#each minuteOptions as min}
+                                {#each minuteOptions as min (min)}
                                     <button
                                         class="chip"
-                                        class:selected={selectedMinutes === min &&
-                                            !isCustomMinutes}
+                                        class:selected={selectedMinutes ===
+                                            min && !isCustomMinutes}
                                         on:click={() => selectMinutes(min)}
                                     >
                                         {min} min
@@ -248,12 +267,15 @@
                                 {#if isCustomMinutes}
                                     <input
                                         bind:this={customInputEl}
-                                        type="text"
+                                        type="number"
+                                        inputmode="numeric"
+                                        min="1"
+                                        max="60"
+                                        aria-label="Custom duration in minutes"
+                                        aria-invalid={!validMinutes}
                                         class="chip custom-input"
                                         placeholder="1-60"
-                                        value={customMinutesInput}
-                                        on:input={handleCustomInput}
-                                        maxlength="2"
+                                        bind:value={customMinutesInput}
                                     />
                                 {:else}
                                     <button
@@ -270,15 +292,18 @@
                         </div>
                         <button
                             class="primary-btn"
+                            disabled={!validMinutes}
                             on:click={startChallenge}
                         >
-                            Start {selectedMinutes}-min challenge
+                            {validMinutes
+                                ? `Start ${minutes}-min challenge`
+                                : "Enter 1–60 whole minutes"}
                         </button>
                     {/if}
                 </section>
             </div>
         </div>
-    </div>
+    </dialog>
 {/if}
 
 <style>
@@ -299,11 +324,18 @@
     }
 
     .backdrop {
+        border: 0;
+        margin: 0;
+        padding: 0;
+        color: inherit;
+        max-width: none;
+        max-height: none;
         position: fixed;
         top: 0;
         left: 0;
         width: 100vw;
         height: 100vh;
+        height: 100dvh;
         background: rgba(0, 0, 0, 0.5);
         z-index: 1000;
         display: flex;
@@ -403,6 +435,50 @@
         opacity: 0.65;
     }
 
+    .edition-row {
+        align-items: baseline;
+        flex-wrap: wrap;
+        row-gap: 4px;
+    }
+
+    .edition-picker {
+        display: grid;
+    }
+
+    .edition-picker select {
+        grid-area: 1 / 1;
+        appearance: none;
+        width: 100%;
+        padding: 6px 34px 6px 12px;
+        border: 1px solid var(--piece-color);
+        border-radius: 6px;
+        background: var(--button-bg-color);
+        color: var(--text-color);
+        font: inherit;
+    }
+
+    .edition-picker::after {
+        content: "";
+        grid-area: 1 / 1;
+        place-self: center end;
+        margin-right: 13px;
+        width: 7px;
+        height: 7px;
+        border: solid currentColor;
+        border-width: 0 1.5px 1.5px 0;
+        transform: translateY(-2px) rotate(45deg);
+        pointer-events: none;
+    }
+
+    .bonus-preview {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        margin-top: 6px;
+        font-size: 0.8rem;
+    }
+
     .toggle-btn {
         padding: 6px 14px;
         font-size: 0.85rem;
@@ -411,6 +487,8 @@
     }
 
     .switch {
+        border: none;
+        padding: 0;
         width: 42px;
         height: 24px;
         background: var(--piece-color);
@@ -487,7 +565,12 @@
         touch-action: manipulation; /* Prevents double-tap zoom on mobile */
     }
 
-    .primary-btn:hover {
+    .primary-btn:disabled {
+        cursor: not-allowed;
+        opacity: 0.65;
+    }
+
+    .primary-btn:not(:disabled):hover {
         background: linear-gradient(135deg, #dc2f02, #9d0208);
     }
 

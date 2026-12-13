@@ -25,18 +25,16 @@
         const diff = touchCurrentX - touchStartX;
 
         // Only allow swiping left (negative direction) to close
-        if (diff < 0) {
-            swipeOffset = diff;
-        }
+        swipeOffset = Math.min(0, diff);
     }
 
-    function handleTouchEnd() {
+    function handleTouchEnd(event) {
         if (!isDragging) return;
         isDragging = false;
 
         const swipeThreshold = -80; // px needed to trigger close
 
-        if (swipeOffset < swipeThreshold) {
+        if (event.type === "touchend" && swipeOffset < swipeThreshold) {
             isOpen = false;
         }
 
@@ -47,6 +45,8 @@
 <div class="sidebar-container">
     <button
         class="toggle-btn"
+        aria-label={isOpen ? "Close instructions" : "Open instructions"}
+        aria-expanded={isOpen}
         class:open={isOpen}
         on:click={toggleSidebar}
         style="right:-40px"
@@ -60,6 +60,7 @@
         on:touchstart={handleTouchStart}
         on:touchmove={handleTouchMove}
         on:touchend={handleTouchEnd}
+        on:touchcancel={handleTouchEnd}
         style={isDragging && swipeOffset < 0
             ? `transform: translateX(${swipeOffset}px)`
             : ""}
@@ -83,10 +84,11 @@
                 <p><b>Solve</b> — solve the board</p>
                 <p><b>Random Game</b> — generate a puzzle</p>
                 <p>
-                    Open the <b>settings</b> (gear icon, top right) to change theme,
-                    toggle the timer, adjust the random-pieces count, enable "find
-                    all solutions", start a timed <b>Challenge</b>, or unlock the
-                    two <b>bonus pieces</b> from the Fan Edition.
+                    Open the <b>settings</b> (gear icon, top right) to change
+                    theme, toggle the timer, adjust the random-pieces count,
+                    enable "find all solutions", start a timed <b>Challenge</b>,
+                    or choose <b>Game edition</b> to match the black bonus pieces
+                    in your set.
                 </p>
                 <br />
                 <p>

@@ -1,0 +1,11 @@
+{
+  "plugins": ["prettier-plugin-svelte"],
+  "printWidth": 100,
+  "overrides": [
+    { "files": "*.svelte", "options": { "parser": "svelte" } },
+    {
+      "files": ["Sidebar.svelte", "SettingsModal.svelte"],
+      "options": { "tabWidth": 4, "printWidth": 80 }
+    }
+  ]
+}
