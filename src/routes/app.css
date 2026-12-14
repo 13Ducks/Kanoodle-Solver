@@ -43,9 +43,6 @@ body {
   background-color: var(--bg-color);
   color: var(--text-color);
   margin: 0;
-  display: flex;
-  justify-content: center;
-  align-items: flex-start;
   min-width: 320px;
   min-height: 100vh;
 }
@@ -66,7 +63,13 @@ button:hover {
   border-color: #646cff;
 }
 
-button:focus,
-button:focus-visible {
-  outline: 4px auto -webkit-focus-ring-color;
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 2px solid #858bff;
+  outline-offset: 2px;
+}
+
+.light-mode :focus-visible {
+  outline-color: #494fca;
 }
