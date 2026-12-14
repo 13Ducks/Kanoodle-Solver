@@ -168,6 +168,27 @@
         transform: translateX(0);
     }
 
+    :global(.light-mode) .sidebar {
+        background: white;
+    }
+
+    :global(.light-mode) .sidebar.open {
+        box-shadow: 4px 0 24px rgb(22 32 47 / 12%);
+    }
+
+    :global(.light-mode) .sidebar-header {
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--divider-color);
+    }
+
+    :global(.light-mode) .sidebar-content {
+        color: var(--secondary-text);
+    }
+
+    :global(.light-mode) b {
+        color: var(--text-color);
+    }
+
     .sidebar.dragging {
         transition: none;
     }

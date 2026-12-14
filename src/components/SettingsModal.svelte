@@ -194,10 +194,14 @@
                                                         <circle
                                                             cx={c * 10 + 5}
                                                             cy={r * 10 + 5}
-                                                            r="4.5"
+                                                            r={isLightMode
+                                                                ? 4
+                                                                : 4.5}
                                                             fill={pieces[name]
                                                                 .color}
-                                                            stroke="#888"
+                                                            stroke={isLightMode
+                                                                ? "none"
+                                                                : "#888"}
                                                         />
                                                     {/if}
                                                 {/each}
@@ -501,7 +505,7 @@
     }
 
     .switch.on {
-        background: #4a90d9;
+        background: var(--accent-color, #4a90d9);
     }
 
     .switch-thumb {
@@ -521,7 +525,7 @@
 
     .slider {
         width: 100%;
-        accent-color: #4a90d9;
+        accent-color: var(--accent-color, #4a90d9);
     }
 
     .minute-chips {
@@ -542,7 +546,7 @@
     }
 
     .chip.selected {
-        background: #4a90d9;
+        background: var(--accent-color, #4a90d9);
         color: white;
     }
 
@@ -578,6 +582,46 @@
         margin: 0;
         font-size: 0.9rem;
         opacity: 0.8;
+    }
+
+    :global(.light-mode) .backdrop {
+        background: rgb(22 32 47 / 24%);
+    }
+
+    :global(.light-mode) .modal {
+        background: white;
+        border-color: var(--divider-color);
+        box-shadow: 0 12px 36px rgb(22 32 47 / 14%);
+    }
+
+    :global(.light-mode) .modal-header {
+        border-color: var(--divider-color);
+    }
+
+    :global(.light-mode) .settings-section h3,
+    :global(.light-mode) .setting-label small,
+    :global(.light-mode) .bonus-preview {
+        color: var(--secondary-text);
+        opacity: 1;
+    }
+
+    :global(.light-mode) .toggle-btn,
+    :global(.light-mode) .chip:not(.selected),
+    :global(.light-mode) .edition-picker select {
+        color: var(--button-text-color);
+        border-color: var(--control-border);
+    }
+
+    :global(.light-mode) .switch:not(.on) {
+        background: #c7cdd5;
+    }
+
+    :global(.light-mode) .primary-btn {
+        background: var(--accent-color);
+    }
+
+    :global(.light-mode) .primary-btn:not(:disabled):hover {
+        background: #0455a7;
     }
 
     @keyframes fade-in {

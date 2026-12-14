@@ -637,6 +637,16 @@
   .piece.selected {
     border-color: var(--button-text-color);
   }
+  :global(.light-mode) .piece {
+    border-radius: 8px;
+  }
+  :global(.light-mode) .piece:hover {
+    border-color: var(--control-border);
+  }
+  :global(.light-mode) .piece.selected {
+    border-color: var(--accent-color);
+    background: #e8f2ff;
+  }
   .piece:disabled {
     cursor: not-allowed;
     opacity: 0.1;
@@ -733,6 +743,19 @@
   .drag-action-btn:active {
     border-color: rgba(255, 255, 255, 0.9);
     transform: translateY(-2px) scale(1.05);
+  }
+  :global(.light-mode) .drag-actions {
+    background: rgb(255 255 255 / 92%);
+    box-shadow:
+      0 0 0 1px rgb(22 32 47 / 8%),
+      0 6px 20px rgb(22 32 47 / 14%);
+  }
+  :global(.light-mode) .drag-action-btn {
+    background: var(--bg-color);
+  }
+  :global(.light-mode) .drag-action-btn:is(:hover, :active) {
+    border-color: var(--accent-color);
+    color: var(--accent-color);
   }
   .drag-action-icon {
     font-size: 21px;
