@@ -154,6 +154,18 @@
       flex-direction: row;
     }
   }
+  @media (min-width: 769px) and (max-height: 760px) {
+    .solve {
+      flex-flow: row wrap;
+      padding-top: 0;
+    }
+    .solution-nav {
+      padding: 4px 8px;
+    }
+    h2 {
+      font-size: 1rem;
+    }
+  }
   @media (max-width: 480px) {
     h2 {
       font-size: 1rem;

@@ -63,7 +63,7 @@
   $: hash = puzzleHash(edition, board, shapes);
   $: if (settingsLoaded) {
     if (location.hash !== hash) replaceUrl(hash);
-    saveProgress(hash, timer, assisted, challenge, edition);
+    saveProgress({ hash, timer, assisted, challenge, edition, shapes, placed });
   }
   $: targetRow = hoverRow === null ? null : hoverRow - anchor.row;
   $: targetCol = hoverCol === null ? null : hoverCol - anchor.col;
@@ -492,9 +492,10 @@
     {/each}
   </div>
 
-  <div class="pieces">
+  <div class="pieces" style:--columns={activePieceKeys.length / 2}>
     {#each activePieceKeys as name (name)}
-      <div class="piece-container">
+      {@const shape = pieces[name].shape}
+      <div class="piece-container" style:--span={Math.max(shape.length, shape[0].length)}>
         <button
           class="piece piece-{name}"
           class:bonus={editions[edition].bonus.includes(name)}
@@ -569,6 +570,7 @@
 
 <style>
   .full-app {
+    --cell-size: 20px;
     display: flex;
     flex-direction: column;
     gap: 15px;
@@ -578,8 +580,7 @@
     max-width: 100%;
     box-sizing: border-box;
   }
-  .board,
-  .piece-container {
+  .board {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -626,9 +627,15 @@
     padding: 0 10px;
     margin-top: 10px;
   }
+  .piece-container {
+    display: grid;
+    /* Reserve the tallest orientation plus the button's padding and border. */
+    grid-template-rows: minmax(calc(var(--span) * var(--cell-size) + 14px), 1fr) auto;
+    place-items: center;
+    row-gap: 5px;
+  }
   .piece {
     cursor: move;
-    margin-bottom: 5px;
     padding: 5px;
     border: 2px solid transparent;
     border-radius: 0;
@@ -662,8 +669,8 @@
     pointer-events: none;
   }
   .piece-cell {
-    width: 20px;
-    height: 20px;
+    width: var(--cell-size);
+    height: var(--cell-size);
   }
   .piece-buttons {
     display: flex;
@@ -710,7 +717,7 @@
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
     animation: drag-actions-in 0.18s ease-out;
   }
-  @media (min-width: 1024px) {
+  @media (min-width: 1024px), (min-width: 769px) and (max-height: 960px) {
     .drag-actions {
       left: auto;
       right: 1.25rem;
@@ -830,11 +837,50 @@
       box-shadow: 0 0 15px var(--glow);
     }
   }
+  /* Use two balanced rows on laptops, without resizing pieces as they rotate. */
+  @media (min-width: 769px) and (max-height: 960px) {
+    .pieces {
+      grid-template-columns: repeat(var(--columns), minmax(0, 120px));
+    }
+    .full-app {
+      padding-bottom: 10px;
+    }
+  }
+  @media (min-width: 769px) and (max-width: 1240px) and (max-height: 960px) {
+    .drag-actions {
+      /* Keep the drag targets beside the board, clear of the wider tray. */
+      top: 160px;
+    }
+  }
+  @media (min-width: 769px) and (max-height: 690px) {
+    header {
+      padding-top: 8px;
+    }
+    .full-app {
+      --cell-size: clamp(15px, 5vh - 14px, 20px);
+      padding-block: 8px;
+      gap: 8px;
+    }
+    .pieces {
+      margin-top: 0;
+    }
+    .circle {
+      width: clamp(20px, 10vh - 30px, 30px);
+      height: auto;
+      aspect-ratio: 1;
+    }
+  }
+  @media (min-width: 769px) and (max-width: 880px) and (max-height: 960px) {
+    .piece-buttons button {
+      padding-inline: 6px;
+    }
+  }
   @media (max-width: 768px) {
     header {
       padding: 12px 10px 0;
     }
     .full-app {
+      --cell-size: 15px;
       gap: 8px;
       padding-top: 8px;
     }
@@ -842,10 +888,6 @@
       width: min(25px, calc((100vw - 20px) / 11 - 10px));
       height: auto;
       aspect-ratio: 1;
-    }
-    .piece-cell {
-      width: 15px;
-      height: 15px;
     }
     .piece-buttons button {
       padding: 3px 6px;
