@@ -75,6 +75,7 @@
     <div
         id="instructions"
         class="sidebar"
+        inert={!isOpen}
         class:open={isOpen}
         class:dragging={isDragging}
         on:touchstart={handleTouchStart}
@@ -85,63 +86,64 @@
             ? `transform: translateX(${swipeOffset}px)`
             : ""}
     >
-        {#if isOpen}
-            <div class="sidebar-header">
-                <h2>Kanoodle</h2>
-                <button
-                    bind:this={closeButton}
-                    aria-label="Close instructions"
-                    on:click={close}
+        <div class="sidebar-header">
+            <h1>Kanoodle Solver</h1>
+            <button
+                bind:this={closeButton}
+                aria-label="Close instructions"
+                on:click={close}
+            >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M6 6l12 12M18 6 6 18" />
+                </svg>
+            </button>
+        </div>
+        <div class="sidebar-content">
+            <p>
+                Recreate your 2D Kanoodle puzzle to get a hint or a full
+                solution, or play a new puzzle online for free.
+            </p>
+            <p>
+                Drag/click pieces to move them onto the board. You can also drag
+                pieces already on the board. Grab the cell you want to line up.
+                Red means the piece won’t fit.
+            </p>
+            <p>
+                Use <b>Undo</b> (Ctrl/⌘ Z) or <b>Redo</b> (Ctrl/⌘ Shift Z).
+                Progress saves automatically. <b>Copy link</b> shares the current
+                board and edition without the timer.
+            </p>
+            <p>
+                You can use the buttons under the pieces to rotate and flip
+                them, click the pieces to cycle through all unique orientations,
+                or press <b>R</b>
+                and <b>F</b>. You can also touch the pieces to the
+                <b>Rotate</b>/<b>Flip</b> buttons while dragging.
+            </p>
+            <p><b>Solvable?</b> — check if board is solvable</p>
+            <p><b>Hint</b> — place one piece for you</p>
+            <p><b>Solve</b> — solve the board</p>
+            <p><b>Random Game</b> — generate a puzzle</p>
+            <p>
+                Open the <b>settings</b> (gear icon, top right) to change theme,
+                toggle the timer, adjust the random-pieces count, enable "find
+                all solutions", start a timed <b>Challenge</b>, or switch
+                between Classic, Fan Edition, and Magenta Fan Edition under
+                <b>Game edition</b>.
+            </p>
+            <slot />
+            <p>
+                <a href="mailto:kanoodle@aaryan.dev?subject=Kanoodle%20Feedback"
+                    >Contact</a
+                > me for any feature requests.
+            </p>
+            <p>
+                Inspired by <a
+                    href="https://www.lutanho.net/play/noodle_solver.html"
+                    >Noodle Solver</a
                 >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M6 6l12 12M18 6 6 18" />
-                    </svg>
-                </button>
-            </div>
-            <div class="sidebar-content">
-                <p>
-                    Drag/click pieces to move them onto the board. You can also
-                    drag pieces already on the board. Grab the cell you want to
-                    line up. Red means the piece won’t fit.
-                </p>
-                <p>
-                    Use <b>Undo</b> (Ctrl/⌘ Z) or <b>Redo</b> (Ctrl/⌘ Shift Z).
-                    Progress saves automatically. <b>Copy link</b> shares the current
-                    board and edition without the timer.
-                </p>
-                <p>
-                    You can use the buttons under the pieces to rotate and flip
-                    them, click the pieces to cycle through all unique
-                    orientations, or press <b>R</b>
-                    and <b>F</b>. You can also touch the pieces to the
-                    <b>Rotate</b>/<b>Flip</b> buttons while dragging.
-                </p>
-                <p><b>Solvable?</b> — check if board is solvable</p>
-                <p><b>Hint</b> — place one piece for you</p>
-                <p><b>Solve</b> — solve the board</p>
-                <p><b>Random Game</b> — generate a puzzle</p>
-                <p>
-                    Open the <b>settings</b> (gear icon, top right) to change
-                    theme, toggle the timer, adjust the random-pieces count,
-                    enable "find all solutions", start a timed <b>Challenge</b>,
-                    or choose <b>Game edition</b> to match the black bonus pieces
-                    in your set.
-                </p>
-                <br />
-                <p>
-                    <a
-                        href="mailto:kanoodle@aaryan.dev?subject=Kanoodle%20Feedback"
-                        >Contact</a
-                    > me for any feature requests.
-                </p>
-                <p>
-                    Inspired by <a
-                        href="https://www.lutanho.net/play/noodle_solver.html"
-                        >Noodle Solver</a
-                    >
-                </p>
-            </div>
-        {/if}
+            </p>
+        </div>
     </div>
 </div>
 
@@ -200,7 +202,8 @@
         padding: 12px 14px 0 20px;
     }
 
-    h2 {
+    h1 {
+        font-size: 1.5em;
         margin: 0;
     }
 

@@ -98,7 +98,10 @@ async function chooseEdition(edition) {
 
 test("the header opens instructions and focus returns when the panel closes", async () => {
   const opener = get('header [aria-label="Open instructions"]');
+  expect(get("#instructions h1").textContent).toBe("Kanoodle Solver");
+  expect(get("#instructions").inert).toBe(true);
   await click(opener);
+  expect(get("#instructions").inert).toBe(false);
   const close = get('.sidebar [aria-label="Close instructions"]');
   expect(document.activeElement).toBe(close);
   await click(close);
@@ -108,7 +111,32 @@ test("the header opens instructions and focus returns when the panel closes", as
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
   await tick();
   expect(get(".sidebar.open")).toBeNull();
+  expect(get("#instructions").inert).toBe(true);
   expect(document.activeElement).toBe(opener);
+});
+
+test("FAQ examples load complete boards and Undo restores the original puzzle", async () => {
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  await click(get(".piece-S"));
+  await click(cell(0, 0));
+  const original = location.hash;
+  const faq = get("#instructions #faq");
+  expect(faq.open).toBe(false);
+  const examples = all("#faq .examples button");
+  expect(examples).toHaveLength(3);
+  for (const [index, edition] of ["classic", "fan", "magenta"].entries()) {
+    await click(get('[aria-label="Open instructions"]'));
+    if (!faq.open) await click(faq.querySelector("summary"));
+    const answers = examples[index].closest("details");
+    if (!answers.open) await click(answers.querySelector("summary"));
+    await click(examples[index]);
+    expect(get("#instructions").inert).toBe(true);
+    const puzzle = parsePuzzle(location.hash);
+    expect(puzzle.edition).toBe(edition);
+    expect(puzzle.board.flat()).not.toContain(null);
+    await click(get('[aria-label="Undo"]'));
+    expect(location.hash).toBe(original);
+  }
 });
 
 test("a drag moves the grabbed board cell; invalid moves leave history and links alone", async () => {
@@ -278,6 +306,7 @@ test("the challenge clock survives refresh but the shared link contains only vis
   await click(get(".gear-btn"));
   await click(get(".primary-btn"));
   await job.respond();
+  expect(all(".examples button:disabled")).toHaveLength(3);
   const shared = location.hash;
   expect(new Set(parsePuzzle(shared).board.flat().filter(Boolean)).size).toBe(2);
   app.$destroy();

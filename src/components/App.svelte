@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import confetti from "canvas-confetti";
   import BoardTools from "./BoardTools.svelte";
+  import Faq from "./Faq.svelte";
   import Solver from "./Solver.svelte";
   import Sidebar from "./Sidebar.svelte";
   import SettingsModal from "./SettingsModal.svelte";
@@ -164,6 +165,13 @@
     past = future = [];
     sidebarOpen = false;
     restore(puzzle);
+  }
+
+  function openExample(puzzle) {
+    remember();
+    sidebarOpen = false;
+    restore({ ...puzzle, assisted: true, timer: stopTimer(startTimer()) });
+    window.scrollTo(0, 0);
   }
 
   // Boards and shapes are replaced, never mutated. History can safely share them.
@@ -419,7 +427,9 @@
 />
 
 <header class:timed={timerEnabled || challenge}>
-  <Sidebar bind:isOpen={sidebarOpen} />
+  <Sidebar bind:isOpen={sidebarOpen}>
+    <Faq {openExample} challengeActive={!!challenge} />
+  </Sidebar>
   <BoardTools canUndo={past.length > 0} canRedo={future.length > 0} {undo} {redo} {hash} />
   <div class="timer-container">
     {#if timerEnabled || challenge}
@@ -468,7 +478,7 @@
   </div>
 </header>
 
-<div class="full-app" bind:this={root}>
+<main class="full-app" bind:this={root}>
   <div class="board" class:invalid style:--ghost={pieces[draggedPiece]?.color}>
     {#each board as row, r (r)}
       <div class="row">
@@ -566,7 +576,7 @@
     onResult={applyResult}
     onReset={() => newGame()}
   />
-</div>
+</main>
 
 <style>
   .full-app {
