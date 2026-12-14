@@ -198,24 +198,60 @@ test("copy preserves the host path and query; a shared board overrides local pro
   await click(get(".close-btn"));
   await click(get(".piece-F"));
   await click(cell(0, 0));
-  await click(get(".piece-I"));
-  await click(get(".piece-I"));
   const shared = location.href;
+  await click(get(".piece-I"));
+  await click(get(".piece-I"));
+  expect(location.href).toBe(shared);
   await click(button("Copy link"));
   expect(writeText).toHaveBeenCalledWith(shared);
-  expect(shared).toContain("/solver/?test=1#p=1.magenta");
+  expect(shared).toContain("/solver/?test=1#p=1.magenta.F000");
   await click(button("Reset"));
   const blank = location.hash;
   app.$destroy();
   history.replaceState(null, "", shared);
   mount();
   expect(cell(0, 1).dataset.piece).toBe("F");
-  expect(all(".piece-I .piece-row")).toHaveLength(1);
+  expect(all(".piece-I .piece-row")).toHaveLength(4);
   history.replaceState(null, "", blank);
   window.dispatchEvent(new Event("hashchange"));
   await tick();
   expect(cell(0, 1).dataset.piece).toBe("");
   expect(get('[aria-label="Undo"]').disabled).toBe(true);
+});
+
+test("tray rotations survive refresh without changing the URL until placement", async () => {
+  const empty = location.hash;
+  const replace = vi.spyOn(history, "replaceState");
+  await click(get(".piece-I"));
+  await click(get(".piece-I"));
+  expect(replace).not.toHaveBeenCalled();
+  app.$destroy();
+  mount();
+  expect(location.hash).toBe(empty);
+  expect(all(".piece-I .piece-row")).toHaveLength(1);
+  await click(get(".piece-I"));
+  await click(cell(1, 2));
+  expect(location.hash).toBe(`${empty}.I112`);
+  await pointer("pointerdown", cell(1, 2));
+  await pointer("pointermove", get(".pieces"));
+  await pointer("pointerup", get(".pieces"));
+  expect(location.hash).toBe(empty);
+  app.$destroy();
+  mount();
+  expect(all(".piece-I .piece-row")).toHaveLength(1);
+});
+
+test("legacy links import tray rotations locally and keep only placements in the URL", () => {
+  app.$destroy();
+  history.replaceState(null, "", "#p=1.classic.V1.P2.I00a");
+  mount();
+  expect(location.hash).toBe("#p=1.classic.I00a");
+  expect(cell(0, 10).dataset.piece).toBe("I");
+  const topLeft = ".piece-row:first-child .piece-cell:first-child";
+  expect(get(`.piece-P ${topLeft}`).style.backgroundColor).toBe("transparent");
+  app.$destroy();
+  mount();
+  expect(get(`.piece-P ${topLeft}`).style.backgroundColor).toBe("transparent");
 });
 
 test("a bare URL restores progress, tray orientations and the clock; bad links cannot erase it", async () => {

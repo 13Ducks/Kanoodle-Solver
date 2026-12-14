@@ -12,16 +12,14 @@ import {
 
 const STORAGE_KEY = "kanoodle-progress";
 
-// Each token is a piece name + orientation, optionally followed by row and
-// column (hex so the last column fits in one character). Skip untouched pieces.
+// Share only placements: name, orientation, row and a single hex column digit.
 export function puzzleHash(edition, board, shapes) {
   let hash = `#p=1.${edition}`;
   for (const name of pieceNames(edition)) {
     const origin = originOf(board, name);
+    if (!origin) continue;
     const index = orientationIndex(name, shapes[name]);
-    if (!origin && !index) continue;
-    hash += `.${name}${index}`;
-    if (origin) hash += `${origin.row}${origin.col.toString(16)}`;
+    hash += `.${name}${index}${origin.row}${origin.col.toString(16)}`;
   }
   return hash;
 }
@@ -34,6 +32,7 @@ export function parsePuzzle(hash) {
   const shapes = initialShapes();
   let board = emptyBoard();
   for (const token of tokens) {
+    // Older links and saves also included tray orientations without coordinates.
     if (!/^[a-zA-Z][0-7](?:[0-4][0-9a])?$/.test(token)) return null;
     const [name, index, row, col] = token;
     if (!available.delete(name)) return null;
@@ -48,11 +47,15 @@ export function parsePuzzle(hash) {
   return { edition, board, shapes };
 }
 
-// Only the visible puzzle goes in the URL. The running clock and challenge
-// solution belong to this device and only apply to the matching puzzle.
-export function saveProgress(hash, timer, assisted, challenge, edition) {
+export function saveProgress({ hash, timer, assisted, challenge, edition, shapes, placed }) {
   try {
-    const game = { hash, timer, assisted };
+    const tray = {};
+    for (const name of pieceNames(edition)) {
+      if (placed.has(name)) continue;
+      const index = orientationIndex(name, shapes[name]);
+      if (index) tray[name] = index;
+    }
+    const game = { hash, tray, timer, assisted };
     if (challenge) {
       game.solution = puzzleHash(
         edition,
@@ -74,6 +77,11 @@ export function loadProgress(hash) {
     if (!saved || (shared && hash !== saved.hash)) return shared;
     const puzzle = shared ?? parsePuzzle(saved.hash);
     if (!puzzle) return null;
+    for (const name of pieceNames(puzzle.edition)) {
+      const index = saved.tray?.[name];
+      if (!Number.isInteger(index) || originOf(puzzle.board, name)) continue;
+      puzzle.shapes[name] = pieces[name].orientations[index] ?? puzzle.shapes[name];
+    }
     const { timer } = saved;
     if (
       !Number.isFinite(timer?.start) ||
