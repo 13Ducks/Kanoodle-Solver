@@ -142,7 +142,7 @@
     padding: 8px 16px;
     border-radius: 8px;
     background: var(--button-bg-color);
-    border: 1px solid var(--text-color);
+    border: 1px solid var(--control-border, var(--text-color));
     font-weight: bold;
   }
   .solution-nav button {

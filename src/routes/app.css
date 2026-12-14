@@ -21,11 +21,15 @@
 }
 
 .light-mode {
-  --bg-color: #fafafa;
-  --text-color: #484b6a;
-  --button-bg-color: #e4e5f1;
-  --button-text-color: #484b6a;
-  --piece-color: #d2d3db;
+  --bg-color: #f6f7f9;
+  --text-color: #202328;
+  --secondary-text: #58616e;
+  --button-bg-color: #fff;
+  --button-text-color: #303640;
+  --piece-color: #d2d7de;
+  --control-border: #d8dde4;
+  --divider-color: #e7eaf0;
+  --accent-color: #0664c4;
   color-scheme: light;
 }
 
@@ -70,6 +74,27 @@ input:focus-visible {
   outline-offset: 2px;
 }
 
+.light-mode :is(.copy, .solve button, .piece-buttons button, .cancel-challenge-btn) {
+  color: var(--button-text-color);
+  border-color: var(--control-border);
+}
+
+.light-mode :is(.copy, .solve button, .piece-buttons button, .cancel-challenge-btn):enabled:hover {
+  border-color: #aab4c2;
+}
+
+.light-mode :is(.copy, .solve button, .piece-buttons button, .cancel-challenge-btn):enabled:active {
+  background: #edf0f4;
+}
+
+.light-mode a {
+  color: var(--accent-color);
+}
+
+.light-mode a:hover {
+  text-decoration: underline;
+}
+
 .light-mode :focus-visible {
-  outline-color: #494fca;
+  outline-color: var(--accent-color);
 }
