@@ -61,8 +61,39 @@ function orientations(shape) {
 
 export function cycle(name, shape) {
   const options = pieces[name].orientations;
-  const index = options.findIndex((option) => JSON.stringify(option) === JSON.stringify(shape));
+  const index = orientationIndex(name, shape);
   return options[(index + 1) % options.length];
+}
+
+export function orientationIndex(name, shape) {
+  const key = JSON.stringify(shape);
+  return pieces[name].orientations.findIndex((option) => JSON.stringify(option) === key);
+}
+
+export function initialShapes() {
+  return Object.fromEntries(Object.entries(pieces).map(([name, piece]) => [name, piece.shape]));
+}
+
+// The top-left of a piece's bounding box can itself be empty.
+export function originOf(board, name) {
+  const row = board.findIndex((line) => line.includes(name));
+  if (row < 0) return null;
+  const col = Math.min(...board.map((line) => (line.includes(name) ? line.indexOf(name) : COLS)));
+  return { row, col };
+}
+
+// Generated puzzles and hints can place a piece in a different orientation than the tray.
+export function alignedShapes(board, shapes) {
+  const result = { ...shapes };
+  for (const name of new Set(board.flat().filter(Boolean))) {
+    const { row, col } = originOf(board, name);
+    result[name] = pieces[name].orientations.find((shape) =>
+      shape.every((line, r) =>
+        line.every((filled, c) => !filled || board[row + r]?.[col + c] === name),
+      ),
+    );
+  }
+  return result;
 }
 
 export function emptyBoard() {
@@ -73,13 +104,21 @@ export function withoutPiece(board, name) {
   return board.map((row) => row.map((cell) => (cell === name ? null : cell)));
 }
 
-// Moving a placed piece is atomic: don't discard its old position on failure.
+export function fits(board, name, shape, row, col) {
+  return shape.every((line, r) =>
+    line.every((filled, c) => {
+      const cell = board[row + r]?.[col + c];
+      return !filled || cell === null || cell === name;
+    }),
+  );
+}
+
 export function place(board, name, shape, row, col) {
+  if (!fits(board, name, shape, row, col)) return null;
   const result = withoutPiece(board, name);
   for (let r = 0; r < shape.length; r++) {
     for (let c = 0; c < shape[r].length; c++) {
       if (!shape[r][c]) continue;
-      if (result[row + r]?.[col + c] !== null) return null;
       result[row + r][col + c] = name;
     }
   }

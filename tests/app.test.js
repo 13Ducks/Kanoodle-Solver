@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { tick } from "svelte";
 import App from "../src/components/App.svelte";
 import { solve } from "../src/components/NoodleSolver.js";
+import { parsePuzzle } from "../src/lib/progress.js";
 
 const get = (selector) => document.querySelector(selector);
 const all = (selector) => [...document.querySelectorAll(selector)];
@@ -11,6 +12,11 @@ const cell = (row, col) => get(`[data-row="${row}"][data-col="${col}"]`);
 let app;
 let job;
 let capture;
+
+function mount() {
+  const replaceUrl = (hash) => history.replaceState(history.state, "", hash);
+  app = new App({ target: document.body, props: { replaceUrl } });
+}
 
 // jsdom does not implement layout, pointer capture, or browser workers.
 // Keep the actual Svelte event handlers, board rendering and solver in the test.
@@ -30,6 +36,8 @@ class TestWorker {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("Worker", TestWorker);
+  history.replaceState(null, "", "/solver/?test=1");
+  localStorage.clear();
   localStorage.setItem(
     "kanoodle-settings",
     JSON.stringify({
@@ -58,7 +66,7 @@ beforeEach(() => {
       this.open = false;
     },
   });
-  app = new App({ target: document.body });
+  mount();
 });
 
 afterEach(() => {
@@ -87,6 +95,165 @@ async function chooseEdition(edition) {
   select.dispatchEvent(new Event("change"));
   await tick();
 }
+
+test("the header opens instructions and focus returns when the panel closes", async () => {
+  const opener = get('header [aria-label="Open instructions"]');
+  await click(opener);
+  const close = get('.sidebar [aria-label="Close instructions"]');
+  expect(document.activeElement).toBe(close);
+  await click(close);
+  expect(document.activeElement).toBe(opener);
+  expect(opener.getAttribute("aria-expanded")).toBe("false");
+  await click(opener);
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  await tick();
+  expect(get(".sidebar.open")).toBeNull();
+  expect(document.activeElement).toBe(opener);
+});
+
+test("a drag moves the grabbed board cell; invalid moves leave history and links alone", async () => {
+  await click(get(".piece-S"));
+  await click(cell(0, 0));
+  const initial = location.hash;
+  const writes = vi.spyOn(Storage.prototype, "setItem");
+  await pointer("pointerdown", cell(1, 1));
+  await pointer("pointermove", cell(0, 0));
+  vi.advanceTimersToNextFrame();
+  await tick();
+  expect(get(".board.invalid")).not.toBeNull();
+  await pointer("pointerup", cell(0, 0));
+  expect(location.hash).toBe(initial);
+  await pointer("pointerdown", cell(1, 1));
+  await pointer("pointermove", cell(4, 10));
+  vi.advanceTimersToNextFrame();
+  await tick();
+  expect(get(".board.invalid")).toBeNull();
+  expect(all(".hovered")).toEqual([cell(3, 9), cell(3, 10), cell(4, 9), cell(4, 10)]);
+  expect(writes).not.toHaveBeenCalled();
+  await pointer("pointerup", cell(4, 10));
+  expect(cell(3, 9).dataset.piece).toBe("S");
+  expect(location.hash).not.toBe(initial);
+  await click(get('[aria-label="Undo"]'));
+  expect(location.hash).toBe(initial);
+  await click(get('[aria-label="Undo"]'));
+  expect(cell(0, 0).dataset.piece).toBe("");
+});
+
+test("drag rotations commit with the drop as one edit; cancelled rotations are transient", async () => {
+  const empty = location.hash;
+  await pointer("pointerdown", get(".piece-I"));
+  await pointer("pointermove", cell(0, 3));
+  await pointer("pointermove", get('[data-action="rotate"]'));
+  await pointer("pointercancel", cell(0, 3));
+  expect(all(".piece-I .piece-row")).toHaveLength(4);
+  expect(get('[aria-label="Undo"]').disabled).toBe(true);
+  await pointer("pointerdown", get(".piece-I"));
+  await pointer("pointermove", cell(0, 3));
+  await pointer("pointermove", get('[data-action="rotate"]'));
+  expect(location.hash).toBe(empty);
+  await pointer("pointerup", cell(0, 3));
+  expect(cell(0, 0).dataset.piece).toBe("I");
+  const placed = location.hash;
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true }));
+  await tick();
+  expect(location.hash).toBe(empty);
+  expect(all(".piece-I .piece-row")).toHaveLength(4);
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Z", ctrlKey: true, shiftKey: true }));
+  await tick();
+  expect(location.hash).toBe(placed);
+  await click(get('[aria-label="Undo"]'));
+  await click(get(".piece-S"));
+  await click(cell(1, 2));
+  expect(get('[aria-label="Redo"]').disabled).toBe(true);
+});
+
+test("links follow solver results and reset; undo cancels stale work", async () => {
+  const length = history.length;
+  const initial = location.hash;
+  await click(button("Hint"));
+  await job.respond();
+  const hint = location.hash;
+  expect(hint).not.toBe(initial);
+  await click(button("Solve"));
+  await job.respond();
+  const solution = location.hash;
+  expect(parsePuzzle(solution).board.flat()).toEqual(all(".circle").map((el) => el.dataset.piece));
+  await click(button("Reset"));
+  expect(location.hash).toBe(initial);
+  await click(button("Solve"));
+  const stale = job;
+  await click(get('[aria-label="Undo"]'));
+  expect(stale.terminate).toHaveBeenCalledOnce();
+  expect(location.hash).toBe(solution);
+  await click(get('[aria-label="Undo"]'));
+  expect(location.hash).toBe(hint);
+  expect(history.length).toBe(length);
+});
+
+test("copy preserves the host path and query; a shared board overrides local progress", async () => {
+  const writeText = vi.fn();
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  await click(get(".gear-btn"));
+  await chooseEdition("magenta");
+  await click(get(".close-btn"));
+  await click(get(".piece-F"));
+  await click(cell(0, 0));
+  await click(get(".piece-I"));
+  await click(get(".piece-I"));
+  const shared = location.href;
+  await click(button("Copy link"));
+  expect(writeText).toHaveBeenCalledWith(shared);
+  expect(shared).toContain("/solver/?test=1#p=1.magenta");
+  await click(button("Reset"));
+  const blank = location.hash;
+  app.$destroy();
+  history.replaceState(null, "", shared);
+  mount();
+  expect(cell(0, 1).dataset.piece).toBe("F");
+  expect(all(".piece-I .piece-row")).toHaveLength(1);
+  history.replaceState(null, "", blank);
+  window.dispatchEvent(new Event("hashchange"));
+  await tick();
+  expect(cell(0, 1).dataset.piece).toBe("");
+  expect(get('[aria-label="Undo"]').disabled).toBe(true);
+});
+
+test("a bare URL restores progress, tray orientations and the clock; bad links cannot erase it", async () => {
+  await click(get(".piece-S"));
+  await click(cell(2, 1));
+  await click(get(".piece-I"));
+  await click(get(".piece-I"));
+  const saved = location.hash;
+  app.$destroy();
+  vi.advanceTimersByTime(8000);
+  history.replaceState(null, "", "/");
+  mount();
+  expect(location.hash).toBe(saved);
+  expect(get(".timer").textContent.trim()).toBe("00:08");
+  expect(all(".piece-I .piece-row")).toHaveLength(1);
+  app.$destroy();
+  history.replaceState(null, "", "#p=1.classic.S04a");
+  mount();
+  expect(cell(2, 1).dataset.piece).toBe("S");
+  expect(location.hash).toBe(saved);
+});
+
+test("the challenge clock survives refresh but the shared link contains only visible pieces", async () => {
+  await click(get(".gear-btn"));
+  await click(get(".primary-btn"));
+  await job.respond();
+  const shared = location.hash;
+  expect(new Set(parsePuzzle(shared).board.flat().filter(Boolean)).size).toBe(2);
+  app.$destroy();
+  vi.advanceTimersByTime(9000);
+  mount();
+  expect(get(".timer").textContent.trim()).toBe("01:51");
+  app.$destroy();
+  localStorage.removeItem("kanoodle-progress");
+  mount();
+  expect(get('[aria-label="Cancel challenge"]')).toBeNull();
+  expect(location.hash).toBe(shared);
+});
 
 test("fast mouse drag paints the latest position once per frame and only changes affected cells", async () => {
   await pointer("pointerdown", get(".piece-I"), "mouse");
@@ -119,13 +286,14 @@ test("fast mouse drag paints the latest position once per frame and only changes
 
 test("stationary keyboard rotation updates the highlight and cancellation discards queued work", async () => {
   await pointer("pointerdown", get(".piece-I"), "mouse");
-  await pointer("pointermove", cell(0, 0), "mouse");
+  await pointer("pointermove", cell(0, 3), "mouse");
   vi.advanceTimersToNextFrame();
   await tick();
-  expect(cell(3, 0).classList.contains("hovered")).toBe(true);
+  expect(cell(3, 3).classList.contains("hovered")).toBe(true);
   window.dispatchEvent(new KeyboardEvent("keyup", { key: "r" }));
   await tick();
-  expect(cell(3, 0).classList.contains("hovered")).toBe(false);
+  expect(cell(3, 3).classList.contains("hovered")).toBe(false);
+  expect(cell(0, 0).classList.contains("hovered")).toBe(true);
   expect(cell(0, 3).classList.contains("hovered")).toBe(true);
   await pointer("pointermove", cell(1, 1), "mouse");
   await pointer("pointercancel", cell(1, 1), "mouse");
@@ -140,6 +308,12 @@ test.each(["touch", "mouse", "pen"])(
   async (type) => {
     const piece = get(".piece-I");
     const bottom = piece.querySelectorAll(".piece-cell")[3];
+    piece.querySelector(".piece-cell").getBoundingClientRect = () => ({
+      left: -10,
+      top: -70,
+      width: 20,
+      height: 20,
+    });
     await pointer("pointerdown", bottom, type);
     expect(capture).toBe(piece);
     await pointer("pointermove", cell(0, 0), type);
@@ -163,7 +337,7 @@ test("invalid drops clear the overlay; a new drag can flip and place immediately
   await pointer("pointerdown", get(".piece-i"));
   await pointer("pointermove", cell(0, 0));
   await pointer("pointermove", get('[data-action="flip"]'));
-  await pointer("pointerup", cell(0, 0));
+  await pointer("pointerup", cell(0, 1));
   expect(cell(1, 1).dataset.piece).toBe("i");
   expect(cell(1, 0).dataset.piece).toBe("");
 });
@@ -176,6 +350,9 @@ test("an overlapping move preserves both original pieces and suppresses the drag
   const before = all(".circle").map((el) => el.dataset.piece);
   await pointer("pointerdown", cell(0, 0));
   await pointer("pointermove", cell(0, 2));
+  vi.advanceTimersToNextFrame();
+  await tick();
+  expect(get(".board.invalid")).not.toBeNull();
   await pointer("pointerup", cell(0, 2));
   expect(all(".circle").map((el) => el.dataset.piece)).toEqual(before);
   expect(get(".drag-preview")).toBeNull();
@@ -301,16 +478,18 @@ test("switching editions swaps only the bonus pair and keeps classic placements"
 
 test("the old bonus switch migrates to Fan Edition and Magenta survives reload", async () => {
   app.$destroy();
+  history.replaceState(null, "", "/");
+  localStorage.clear();
   localStorage.setItem(
     "kanoodle-settings",
     JSON.stringify({ fanEditionEnabled: true, isLightMode: false }),
   );
-  app = new App({ target: document.body });
+  mount();
   await click(get(".gear-btn"));
   expect(get("#edition").value).toBe("fan");
   await chooseEdition("magenta");
   app.$destroy();
-  app = new App({ target: document.body });
+  mount();
   await click(get(".gear-btn"));
   expect(get("#edition").value).toBe("magenta");
   expect(get(".piece-F")).not.toBeNull();

@@ -1,3 +1,24 @@
+// The button also covers gaps in the shape. Anchor to the nearest filled cell.
+export function trayAnchor(source, shape, x, y) {
+  const rect = source.querySelector(".piece-cell").getBoundingClientRect();
+  let best = Infinity;
+  let anchor;
+  shape.forEach((line, row) => {
+    line.forEach((filled, col) => {
+      if (!filled) return;
+      const distance = Math.hypot(
+        x - rect.left - (col + 0.5) * rect.width,
+        y - rect.top - (row + 0.5) * rect.height,
+      );
+      if (distance < best) {
+        best = distance;
+        anchor = { row, col };
+      }
+    });
+  });
+  return anchor;
+}
+
 // Capture on the stable piece button, never on a row that rotation can remove.
 // elementFromPoint still identifies the real drop target while capture is active.
 export function attachDrag(root, { start, move, action, drop, end }) {
@@ -58,7 +79,7 @@ export function attachDrag(root, { start, move, action, drop, end }) {
       if (Math.hypot(x - pointer.x, y - pointer.y) < 6) return;
       pointer.started = true;
       suppressClick = true;
-      start(pointer.source.dataset.piece);
+      start(pointer.source, cellAt(pointer.source), pointer.x, pointer.y);
     }
     // Keep short passes over Rotate/Flip, even if the pointer leaves before paint.
     pointer.x = x;

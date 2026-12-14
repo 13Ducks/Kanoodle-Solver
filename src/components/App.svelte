@@ -1,15 +1,21 @@
 <script>
   import { onMount } from "svelte";
   import confetti from "canvas-confetti";
+  import BoardTools from "./BoardTools.svelte";
   import Solver from "./Solver.svelte";
   import Sidebar from "./Sidebar.svelte";
   import SettingsModal from "./SettingsModal.svelte";
-  import { attachDrag } from "../lib/drag.js";
+  import { attachDrag, trayAnchor } from "../lib/drag.js";
+  import { loadProgress, parsePuzzle, puzzleHash, saveProgress } from "../lib/progress.js";
   import {
+    alignedShapes,
     cycle,
     editions,
     emptyBoard,
+    fits,
     flip,
+    initialShapes,
+    originOf,
     pieceNames,
     pieces,
     place,
@@ -18,6 +24,8 @@
     withoutPiece,
   } from "../lib/pieces.js";
   import { formatTime, readTimer, startTimer, stopTimer } from "../lib/timer.js";
+
+  export let replaceUrl;
 
   const SETTINGS_KEY = "kanoodle-settings";
   let settingsLoaded = false;
@@ -32,11 +40,13 @@
   let solver;
   let drag;
   let board = emptyBoard();
-  let shapes = Object.fromEntries(
-    Object.entries(pieces).map(([name, piece]) => [name, piece.shape]),
-  );
+  let shapes = initialShapes();
+  let past = [];
+  let future = [];
   let selectedPiece = null;
   let draggedPiece = null;
+  let dragShape;
+  let anchor;
   let preview;
   const circles = emptyBoard();
   let highlighted = new Set();
@@ -50,7 +60,15 @@
 
   $: activePieceKeys = pieceNames(edition);
   $: placed = new Set(board.flat().filter(Boolean));
-  $: updateHighlights(shapes[draggedPiece], hoverRow, hoverCol);
+  $: hash = puzzleHash(edition, board, shapes);
+  $: if (settingsLoaded) {
+    if (location.hash !== hash) replaceUrl(hash);
+    saveProgress(hash, timer, assisted, challenge, edition);
+  }
+  $: targetRow = hoverRow === null ? null : hoverRow - anchor.row;
+  $: targetCol = hoverCol === null ? null : hoverCol - anchor.col;
+  $: invalid = targetRow !== null && !fits(board, draggedPiece, dragShape, targetRow, targetCol);
+  $: updateHighlights(dragShape, targetRow, targetCol);
 
   // Only touch the cells entering or leaving the footprint, including on R/F.
   function updateHighlights(shape, row, col) {
@@ -91,14 +109,18 @@
     ) {
       randomPieceCount = saved.randomPieceCount;
     }
-    sidebarOpen = saved.sidebarOpen !== false;
-    settingsLoaded = true;
-
     drag = attachDrag(root, {
-      start(name) {
+      start(source, cell, x, y) {
         solver.cancelSearch();
         selectedPiece = null;
-        draggedPiece = name;
+        draggedPiece = source.dataset.piece;
+        dragShape = shapes[draggedPiece];
+        if (cell) {
+          const origin = originOf(board, draggedPiece);
+          anchor = { row: cell.row - origin.row, col: cell.col - origin.col };
+        } else {
+          anchor = trayAnchor(source, dragShape, x, y);
+        }
       },
       action(kind) {
         transform(draggedPiece, kind === "rotate" ? rotate : flip);
@@ -109,13 +131,20 @@
         hoverCol = cell?.col ?? null;
       },
       drop(cell) {
-        commitMove(draggedPiece, cell);
+        // Pointerup can arrive before the last animation frame.
+        const origin = cell && { row: cell.row - anchor.row, col: cell.col - anchor.col };
+        commitMove(draggedPiece, origin, dragShape);
       },
       end() {
         draggedPiece = null;
+        dragShape = null;
         hoverRow = hoverCol = null;
       },
     });
+    const progress = loadProgress(location.hash);
+    if (progress) restore(progress);
+    sidebarOpen = !location.hash.startsWith("#p=") && saved.sidebarOpen !== false;
+    settingsLoaded = true;
     const interval = setInterval(refreshTime, 1000);
     document.addEventListener("visibilitychange", refreshTime);
     return () => {
@@ -125,6 +154,71 @@
       celebration.forEach(clearTimeout);
     };
   });
+
+  function openLink() {
+    const puzzle = parsePuzzle(location.hash);
+    if (!puzzle) {
+      replaceUrl(hash);
+      return;
+    }
+    past = future = [];
+    sidebarOpen = false;
+    restore(puzzle);
+  }
+
+  // Boards and shapes are replaced, never mutated. History can safely share them.
+  function snapshot() {
+    return { board, shapes, edition, assisted, timer, challenge };
+  }
+
+  function remember() {
+    past = [...past.slice(-99), snapshot()];
+    future = [];
+  }
+
+  function restore(state) {
+    drag.cancel();
+    selectedPiece = null;
+    solver.invalidate();
+    celebration.forEach(clearTimeout);
+    board = state.board;
+    shapes = state.shapes;
+    edition = state.edition;
+    assisted = state.assisted ?? false;
+    timer = state.timer ?? startTimer();
+    challenge = state.challenge ?? null;
+    refreshTime();
+  }
+
+  function undo() {
+    if (!past.length || draggedPiece || refreshTime()) return;
+    future = [...future, snapshot()];
+    restore(past.at(-1));
+    past = past.slice(0, -1);
+  }
+
+  function redo() {
+    if (!future.length || draggedPiece || refreshTime()) return;
+    past = [...past, snapshot()];
+    restore(future.at(-1));
+    future = future.slice(0, -1);
+  }
+
+  function handleShortcut(event) {
+    if (
+      !(event.ctrlKey || event.metaKey) ||
+      event.altKey ||
+      draggedPiece ||
+      event.target.closest?.("input, textarea, select, [contenteditable]") ||
+      document.querySelector("dialog[open]")
+    )
+      return;
+    const key = event.key.toLowerCase();
+    if (key !== "z" && key !== "y") return;
+    event.preventDefault();
+    if (event.shiftKey || key === "y") redo();
+    else undo();
+  }
 
   $: if (settingsLoaded) {
     document.documentElement.classList.toggle("light-mode", isLightMode);
@@ -151,6 +245,8 @@
     drag.cancel();
     selectedPiece = null;
     board = challenge.solution;
+    shapes = alignedShapes(board, shapes);
+    past = future = [];
     assisted = true;
     solver.invalidate("Time's up!");
     finishGame();
@@ -164,6 +260,7 @@
   }
 
   function cancelChallenge() {
+    past = future = [];
     challenge = null;
     timer = startTimer();
     time = readTimer(timer);
@@ -171,6 +268,8 @@
 
   function newGame(solution = null, minutes = 0) {
     drag.cancel();
+    if (minutes || challenge) past = future = [];
+    else remember();
     selectedPiece = null;
     assisted = false;
     celebration.forEach(clearTimeout);
@@ -180,6 +279,7 @@
     board = solution
       ? solution.map((row) => row.map((name) => (chosen.has(name) ? name : null)))
       : emptyBoard();
+    shapes = alignedShapes(board, initialShapes());
     challenge = minutes ? { solution, chosen } : null;
     timer = startTimer(minutes);
     time = readTimer(timer);
@@ -193,6 +293,7 @@
     }
     if (refreshTime()) return;
     drag.cancel();
+    remember();
     selectedPiece = null;
     assisted = true;
     if (kind === "hint") {
@@ -203,6 +304,7 @@
     } else {
       board = solution;
     }
+    shapes = alignedShapes(board, shapes);
     if (board.every((row) => row.every(Boolean))) finishGame();
   }
 
@@ -212,16 +314,30 @@
     selectedPiece = null;
     solver.invalidate();
     if (challenge) cancelChallenge();
+    remember();
     for (const name of editions[edition].bonus) board = withoutPiece(board, name);
     edition = nextEdition;
   }
 
   function transform(name, operation) {
-    shapes[name] = operation(shapes[name]);
+    if (draggedPiece) {
+      if (name !== draggedPiece) return;
+      anchor =
+        operation === rotate
+          ? { row: anchor.col, col: dragShape.length - 1 - anchor.row }
+          : { row: anchor.row, col: dragShape[0].length - 1 - anchor.col };
+      dragShape = operation(dragShape);
+      return;
+    }
+    if (placed.has(name)) return;
+    const shape = operation(shapes[name]);
+    if (JSON.stringify(shape) === JSON.stringify(shapes[name])) return;
+    remember();
+    shapes = { ...shapes, [name]: shape };
   }
 
   function select(name) {
-    if (selectedPiece === name) shapes[name] = cycle(name, shapes[name]);
+    if (selectedPiece === name) transform(name, (shape) => cycle(name, shape));
     else selectedPiece = name;
   }
 
@@ -248,15 +364,16 @@
     if (!event.target.closest(".piece-container, .circle")) selectedPiece = null;
   }
 
-  function commitMove(name, cell) {
+  function commitMove(name, cell, shape = shapes[name]) {
     if (!name || refreshTime()) return;
     if (!cell && !placed.has(name)) return;
-    const next = cell
-      ? place(board, name, shapes[name], cell.row, cell.col)
-      : withoutPiece(board, name);
-    if (!next) return;
+    const next = cell ? place(board, name, shape, cell.row, cell.col) : withoutPiece(board, name);
+    if (!next || next.every((row, r) => row.every((value, c) => value === board[r][c]))) return;
+    remember();
     board = next;
+    shapes = { ...shapes, [name]: shape };
     selectedPiece = null;
+    if (cell) animatePlacement(cell, shape);
     if (challenge?.chosen.has(name)) {
       cancelChallenge();
       solver.invalidate("Challenge failed: preplaced piece removed");
@@ -270,6 +387,19 @@
     }
   }
 
+  function animatePlacement(cell, shape) {
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    shape.forEach((line, r) => {
+      line.forEach((filled, c) => {
+        if (!filled) return;
+        circles[cell.row + r][cell.col + c].animate?.(
+          { transform: ["scale(0.9)", "scale(1.05)", "scale(1)"] },
+          { duration: 150, easing: "ease-out" },
+        );
+      });
+    });
+  }
+
   function celebrate() {
     confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
     celebration = Array.from({ length: 5 }, (_, i) =>
@@ -281,66 +411,71 @@
   }
 </script>
 
-<svelte:window on:keyup={handleKey} on:click={clearSelection} />
+<svelte:window
+  on:keydown={handleShortcut}
+  on:keyup={handleKey}
+  on:click={clearSelection}
+  on:hashchange={openLink}
+/>
+
+<header class:timed={timerEnabled || challenge}>
+  <Sidebar bind:isOpen={sidebarOpen} />
+  <BoardTools canUndo={past.length > 0} canRedo={future.length > 0} {undo} {redo} {hash} />
+  <div class="timer-container">
+    {#if timerEnabled || challenge}
+      <div
+        class="timer"
+        class:countdown-mode={challenge && time.remaining > timer.duration / 2}
+        class:countdown-warning={challenge &&
+          time.remaining <= timer.duration / 2 &&
+          time.remaining > 10}
+        class:urgent={challenge && time.remaining <= 10}
+      >
+        {formatTime(challenge ? time.remaining : time.elapsed)}
+      </div>
+    {/if}
+    {#if challenge}
+      <button
+        class="cancel-challenge-btn"
+        on:click={cancelChallenge}
+        title="Cancel Challenge"
+        aria-label="Cancel challenge"
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+        >
+          <path d="M18 6 6 18M6 6l12 12" />
+        </svg>
+      </button>
+    {/if}
+    <SettingsModal
+      bind:isLightMode
+      bind:timerEnabled
+      {edition}
+      bind:findAllSolutionsEnabled
+      bind:randomPieceCount
+      countdownActive={!!challenge}
+      on:changeEdition={changeEdition}
+      on:toggleFindAll={() => solver.invalidate()}
+      on:startChallenge={(e) => solver.run("random", e.detail.minutes)}
+    />
+  </div>
+</header>
 
 <div class="full-app" bind:this={root}>
-  <Sidebar bind:isOpen={sidebarOpen} />
-  <div class="controls">
-    <div class="timer-container">
-      {#if timerEnabled || challenge}
-        <div
-          class="timer"
-          class:countdown-mode={challenge && time.remaining > timer.duration / 2}
-          class:countdown-warning={challenge &&
-            time.remaining <= timer.duration / 2 &&
-            time.remaining > 10}
-          class:urgent={challenge && time.remaining <= 10}
-        >
-          {formatTime(challenge ? time.remaining : time.elapsed)}
-        </div>
-      {/if}
-      {#if challenge}
-        <button
-          class="cancel-challenge-btn"
-          on:click={cancelChallenge}
-          title="Cancel Challenge"
-          aria-label="Cancel challenge"
-        >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-          >
-            <path d="M18 6 6 18M6 6l12 12" />
-          </svg>
-        </button>
-      {/if}
-      <div class="settings-anchor">
-        <SettingsModal
-          bind:isLightMode
-          bind:timerEnabled
-          {edition}
-          bind:findAllSolutionsEnabled
-          bind:randomPieceCount
-          countdownActive={!!challenge}
-          on:changeEdition={changeEdition}
-          on:toggleFindAll={() => solver.invalidate()}
-          on:startChallenge={(e) => solver.run("random", e.detail.minutes)}
-        />
-      </div>
-    </div>
-  </div>
-
-  <div class="board">
+  <div class="board" class:invalid style:--ghost={pieces[draggedPiece]?.color}>
     {#each board as row, r (r)}
       <div class="row">
         {#each row as cell, c (c)}
           <button
             class="circle"
+            class:bonus={editions[edition].bonus.includes(cell) && cell !== draggedPiece}
             bind:this={circles[r][c]}
             style:background-color={cell && cell !== draggedPiece
               ? pieces[cell].color
@@ -362,6 +497,7 @@
       <div class="piece-container">
         <button
           class="piece piece-{name}"
+          class:bonus={editions[edition].bonus.includes(name)}
           class:selected={selectedPiece === name}
           class:dragging={draggedPiece === name}
           disabled={placed.has(name) && draggedPiece !== name}
@@ -370,7 +506,7 @@
           aria-pressed={selectedPiece === name}
           on:click={() => select(name)}
         >
-          {#each shapes[name] as row, r (r)}
+          {#each draggedPiece === name ? dragShape : shapes[name] as row, r (r)}
             <span class="piece-row">
               {#each row as cell, c (c)}
                 <span
@@ -382,17 +518,23 @@
           {/each}
         </button>
         <div class="piece-buttons">
-          <button on:click={() => transform(name, rotate)}>Rotate</button>
-          <button on:click={() => transform(name, flip)}>Flip</button>
+          <button disabled={placed.has(name)} on:click={() => transform(name, rotate)}
+            >Rotate</button
+          >
+          <button disabled={placed.has(name)} on:click={() => transform(name, flip)}>Flip</button>
         </div>
       </div>
     {/each}
   </div>
 
   {#if draggedPiece}
-    <div class="drag-preview" bind:this={preview} aria-hidden="true">
-      <div class="drag-preview-inner">
-        {#each shapes[draggedPiece] as row, r (r)}
+    <div class="drag-preview" class:invalid bind:this={preview} aria-hidden="true">
+      <div
+        class="drag-preview-inner"
+        class:bonus={editions[edition].bonus.includes(draggedPiece)}
+        style:transform={`translate(${(-100 * (anchor.col + 0.5)) / dragShape[0].length}%, ${(-100 * (anchor.row + 0.5)) / dragShape.length}%)`}
+      >
+        {#each dragShape as row, r (r)}
           <div class="piece-row">
             {#each row as cell, c (c)}
               <div
@@ -431,7 +573,8 @@
     flex-direction: column;
     gap: 15px;
     margin: 0 auto;
-    padding: 60px 10px 40px;
+    padding: 15px 10px 40px;
+    width: fit-content;
     max-width: 100%;
     box-sizing: border-box;
   }
@@ -459,15 +602,29 @@
   .circle:focus:not(:focus-visible) {
     outline: none;
   }
-  .circle:global(.hovered) {
-    opacity: 0.2;
+  .board:not(.invalid) .circle:global(.hovered) {
+    background-color: var(--ghost) !important;
+    opacity: 0.5;
+  }
+  .board.invalid .circle:global(.hovered) {
+    box-shadow:
+      inset 0 0 0 1px var(--bg-color),
+      inset 0 0 0 3px #ff5656;
+  }
+  :global(html:not(.light-mode)) .piece.bonus,
+  :global(html:not(.light-mode)) .drag-preview-inner.bonus {
+    filter: drop-shadow(0 0 1px rgb(255 255 255 / 40%));
+  }
+  :global(html:not(.light-mode)) .circle.bonus:not(:focus-visible) {
+    outline: 1px solid #555;
+    outline-offset: -5px;
   }
   .pieces {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
     gap: 10px;
     padding: 0 10px;
-    margin-top: 20px;
+    margin-top: 10px;
   }
   .piece {
     cursor: move;
@@ -508,6 +665,11 @@
     font-size: 12px;
     touch-action: manipulation;
   }
+  .piece-buttons button:disabled {
+    opacity: 0.45;
+    cursor: default;
+    border-color: transparent;
+  }
   .drag-preview {
     position: fixed;
     top: 0;
@@ -518,9 +680,10 @@
     will-change: transform;
   }
   .drag-preview-inner {
-    transform: translate(-50%, -50%);
-    padding: 4px;
     opacity: 0.95;
+  }
+  .drag-preview.invalid {
+    opacity: 0.25;
   }
   .drag-actions {
     position: fixed;
@@ -592,14 +755,15 @@
       opacity: 1;
     }
   }
-  .controls {
-    position: absolute;
-    top: 1rem;
-    right: 1rem;
-    z-index: 2;
+  header {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: 16px 16px 0;
   }
   .timer-container {
     display: flex;
+    justify-self: end;
     align-items: center;
     gap: 8px;
   }
@@ -615,6 +779,7 @@
   .timer {
     font-size: 1rem;
     font-weight: bold;
+    font-variant-numeric: tabular-nums;
     padding: 4px 10px;
     border-radius: 6px;
     transition: all 0.3s ease;
@@ -643,6 +808,13 @@
     }
   }
   @media (max-width: 768px) {
+    header {
+      padding: 12px 10px 0;
+    }
+    .full-app {
+      gap: 8px;
+      padding-top: 8px;
+    }
     .circle {
       width: min(25px, calc((100vw - 20px) / 11 - 10px));
       height: auto;
@@ -657,31 +829,23 @@
       font-size: 11px;
     }
     .board {
-      transform: scale(0.9);
       margin: 0 auto;
-    }
-    .controls {
-      position: static;
-      width: 100%;
-      order: -1;
-    }
-    .timer-container {
-      justify-content: center;
-      position: relative;
-      min-height: 34px;
-    }
-    .settings-anchor {
-      position: absolute;
-      right: 0.5rem;
-      top: 0;
-      bottom: 0;
-      display: flex;
-      align-items: center;
     }
   }
   @media (max-width: 480px) {
-    .board {
-      transform: scale(0.8);
+    header.timed {
+      grid-template-columns: auto 1fr auto;
+      justify-items: center;
+    }
+    .timer-container {
+      gap: 4px;
+    }
+    .timer {
+      font-size: 14px;
+      padding: 4px 6px;
+    }
+    .cancel-challenge-btn {
+      padding: 6px;
     }
     .piece-container {
       max-width: 90px;

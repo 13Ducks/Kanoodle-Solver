@@ -1,5 +1,9 @@
 <script>
+    import { tick } from "svelte";
+
     export let isOpen = false;
+    let opener;
+    let closeButton;
 
     // Touch/swipe tracking
     let touchStartX = 0;
@@ -7,8 +11,15 @@
     let isDragging = false;
     let swipeOffset = 0;
 
-    function toggleSidebar() {
-        isOpen = !isOpen;
+    async function open() {
+        isOpen = true;
+        await tick();
+        closeButton?.focus({ preventScroll: true });
+    }
+
+    function close() {
+        isOpen = false;
+        opener.focus({ preventScroll: true });
     }
 
     function handleTouchStart(e) {
@@ -35,25 +46,34 @@
         const swipeThreshold = -80; // px needed to trigger close
 
         if (event.type === "touchend" && swipeOffset < swipeThreshold) {
-            isOpen = false;
+            close();
         }
 
         swipeOffset = 0;
     }
 </script>
 
+<svelte:window
+    on:keydown={(e) => {
+        if (isOpen && e.key === "Escape") close();
+    }}
+/>
+
 <div class="sidebar-container">
     <button
-        class="toggle-btn"
-        aria-label={isOpen ? "Close instructions" : "Open instructions"}
+        bind:this={opener}
+        aria-label="Open instructions"
+        title="Instructions"
+        aria-controls="instructions"
         aria-expanded={isOpen}
-        class:open={isOpen}
-        on:click={toggleSidebar}
-        style="right:-40px"
+        on:click={open}
     >
-        {isOpen ? "Close" : "≡"}
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 6h18M3 12h18M3 18h18" />
+        </svg>
     </button>
     <div
+        id="instructions"
         class="sidebar"
         class:open={isOpen}
         class:dragging={isDragging}
@@ -66,11 +86,28 @@
             : ""}
     >
         {#if isOpen}
-            <div class="sidebar-content">
+            <div class="sidebar-header">
                 <h2>Kanoodle</h2>
+                <button
+                    bind:this={closeButton}
+                    aria-label="Close instructions"
+                    on:click={close}
+                >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M6 6l12 12M18 6 6 18" />
+                    </svg>
+                </button>
+            </div>
+            <div class="sidebar-content">
                 <p>
                     Drag/click pieces to move them onto the board. You can also
-                    drag pieces already on the board.
+                    drag pieces already on the board. Grab the cell you want to
+                    line up. Red means the piece won’t fit.
+                </p>
+                <p>
+                    Use <b>Undo</b> (Ctrl/⌘ Z) or <b>Redo</b> (Ctrl/⌘ Shift Z).
+                    Progress saves automatically. <b>Copy link</b> shares the current
+                    board and edition without the timer.
                 </p>
                 <p>
                     You can use the buttons under the pieces to rotate and flip
@@ -110,18 +147,14 @@
 
 <style>
     .sidebar-container {
+        justify-self: start;
+    }
+
+    .sidebar {
         position: fixed;
         top: 0;
         left: 0;
         height: 100dvh;
-        z-index: 3;
-    }
-
-    .sidebar {
-        position: absolute;
-        top: 0;
-        left: 0;
-        height: 100%;
         width: 350px;
         background-color: var(--piece-color);
         transition: transform 0.3s ease-in-out;
@@ -139,24 +172,45 @@
         transition: none;
     }
 
-    .toggle-btn {
-        position: absolute;
-        top: 10px;
-        padding: 5px 10px;
-        font-size: 12px;
-        z-index: 4;
-        transition: transform 0.3s ease-in-out;
-        transform: translateX(0);
-        touch-action: manipulation; /* Prevents double-tap zoom on mobile */
+    .sidebar-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 14px 0 20px;
     }
 
-    .toggle-btn.open {
-        transform: translateX(300px);
+    h2 {
+        margin: 0;
+    }
+
+    button {
+        display: grid;
+        place-items: center;
+        width: 34px;
+        height: 34px;
+        padding: 0;
+        background: none;
+        border: none;
+        color: var(--text-color);
+        touch-action: manipulation;
+    }
+
+    button:hover {
+        opacity: 0.8;
+    }
+
+    svg {
+        width: 22px;
+        height: 22px;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
     }
 
     .sidebar-content {
-        padding: 20px;
+        padding: 0 20px 20px;
         overflow-y: auto;
+        overscroll-behavior: contain;
         flex-grow: 1;
     }
 
@@ -176,14 +230,6 @@
     @media (max-width: 768px) {
         .sidebar {
             width: 100vw;
-        }
-
-        .toggle-btn {
-            top: 40px;
-        }
-
-        .toggle-btn.open {
-            transform: translateX(88vw);
         }
     }
 </style>
