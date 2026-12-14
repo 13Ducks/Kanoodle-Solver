@@ -63,13 +63,14 @@ beforeEach(() => {
 
 afterEach(() => {
   app?.$destroy();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
-async function pointer(type, target, pointerType = "touch") {
+async function pointer(type, target, pointerType = "touch", x = 30) {
   document.elementFromPoint = () => target;
-  const event = new MouseEvent(type, { bubbles: true, clientX: type === "pointerdown" ? 0 : 30 });
+  const event = new MouseEvent(type, { bubbles: true, clientX: type === "pointerdown" ? 0 : x });
   Object.assign(event, { pointerId: 1, isPrimary: true, pointerType });
   (capture ?? target).dispatchEvent(event);
   await tick();
@@ -86,6 +87,53 @@ async function chooseEdition(edition) {
   select.dispatchEvent(new Event("change"));
   await tick();
 }
+
+test("fast mouse drag paints the latest position once per frame and only changes affected cells", async () => {
+  await pointer("pointerdown", get(".piece-I"), "mouse");
+  await pointer("pointermove", cell(0, 0), "mouse");
+  vi.advanceTimersToNextFrame();
+  await tick();
+  const preview = get(".drag-preview");
+  const styles = vi.spyOn(preview.style, "setProperty");
+  const classes = vi.spyOn(DOMTokenList.prototype, "toggle");
+  // 100 cell crossings over 25 frames, with a four-cell piece.
+  for (let i = 0; i < 100; i++) {
+    const col = (i + 1) % 11;
+    await pointer("pointermove", cell(0, col), "mouse", 40 + i);
+    if ((i + 1) % 4 !== 0) continue;
+    vi.advanceTimersToNextFrame();
+    await tick();
+    expect(preview.style.transform).toContain(`${40 + i}px`);
+    expect(all(".circle.hovered").map((el) => Number(el.dataset.col))).toEqual([
+      col,
+      col,
+      col,
+      col,
+    ]);
+  }
+  expect(styles.mock.calls.filter(([key]) => key === "transform")).toHaveLength(25);
+  expect(classes.mock.calls.filter(([key]) => key === "hovered").length).toBeLessThanOrEqual(200);
+  await pointer("pointerup", cell(0, 2), "mouse");
+  expect(get(".hovered")).toBeNull();
+});
+
+test("stationary keyboard rotation updates the highlight and cancellation discards queued work", async () => {
+  await pointer("pointerdown", get(".piece-I"), "mouse");
+  await pointer("pointermove", cell(0, 0), "mouse");
+  vi.advanceTimersToNextFrame();
+  await tick();
+  expect(cell(3, 0).classList.contains("hovered")).toBe(true);
+  window.dispatchEvent(new KeyboardEvent("keyup", { key: "r" }));
+  await tick();
+  expect(cell(3, 0).classList.contains("hovered")).toBe(false);
+  expect(cell(0, 3).classList.contains("hovered")).toBe(true);
+  await pointer("pointermove", cell(1, 1), "mouse");
+  await pointer("pointercancel", cell(1, 1), "mouse");
+  vi.advanceTimersToNextFrame();
+  await tick();
+  expect(get(".hovered")).toBeNull();
+  expect(get(".drag-preview")).toBeNull();
+});
 
 test.each(["touch", "mouse", "pen"])(
   "rotation keeps %s capture when the original cell disappears",

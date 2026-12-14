@@ -6,12 +6,17 @@ export function attachDrag(root, { start, move, action, drop, end }) {
   const listeners = new AbortController();
   const { signal } = listeners;
   let pointer = null;
+  let frame = null;
   let suppressClick = false;
 
   function cancel() {
     const active = pointer;
     pointer = null;
     if (!active) return;
+    if (frame !== null) {
+      win.cancelAnimationFrame(frame);
+      frame = null;
+    }
     if (active.source.hasPointerCapture(active.id)) {
       active.source.releasePointerCapture(active.id);
     }
@@ -41,6 +46,11 @@ export function attachDrag(root, { start, move, action, drop, end }) {
     return cell ? { row: Number(cell.dataset.row), col: Number(cell.dataset.col) } : null;
   }
 
+  function paint() {
+    frame = null;
+    move(pointer.x, pointer.y, cellAt(pointer.target));
+  }
+
   function update(event) {
     if (pointer?.id !== event.pointerId) return;
     const { clientX: x, clientY: y } = event;
@@ -50,11 +60,14 @@ export function attachDrag(root, { start, move, action, drop, end }) {
       suppressClick = true;
       start(pointer.source.dataset.piece);
     }
-    const target = doc.elementFromPoint(x, y);
-    const next = target?.closest("[data-action]")?.dataset.action;
+    // Keep short passes over Rotate/Flip, even if the pointer leaves before paint.
+    pointer.x = x;
+    pointer.y = y;
+    pointer.target = doc.elementFromPoint(x, y);
+    const next = pointer.target?.closest("[data-action]")?.dataset.action;
     if (next && next !== pointer.action) action(next);
     pointer.action = next;
-    move(x, y, cellAt(target));
+    if (frame === null) frame = win.requestAnimationFrame(paint);
   }
 
   function finish(event) {

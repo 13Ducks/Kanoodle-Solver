@@ -37,8 +37,9 @@
   );
   let selectedPiece = null;
   let draggedPiece = null;
-  let previewX = 0;
-  let previewY = 0;
+  let preview;
+  const circles = emptyBoard();
+  let highlighted = new Set();
   let hoverRow = null;
   let hoverCol = null;
   let assisted = false;
@@ -49,7 +50,27 @@
 
   $: activePieceKeys = pieceNames(edition);
   $: placed = new Set(board.flat().filter(Boolean));
-  $: hoverShape = draggedPiece && hoverRow !== null ? shapes[draggedPiece] : null;
+  $: updateHighlights(shapes[draggedPiece], hoverRow, hoverCol);
+
+  // Only touch the cells entering or leaving the footprint, including on R/F.
+  function updateHighlights(shape, row, col) {
+    const next = new Set();
+    if (shape && row !== null) {
+      shape.forEach((line, r) => {
+        line.forEach((filled, c) => {
+          const circle = circles[row + r]?.[col + c];
+          if (filled && circle) next.add(circle);
+        });
+      });
+    }
+    for (const circle of highlighted) {
+      if (!next.has(circle)) circle.classList.toggle("hovered", false);
+    }
+    for (const circle of next) {
+      if (!highlighted.has(circle)) circle.classList.toggle("hovered", true);
+    }
+    highlighted = next;
+  }
 
   onMount(() => {
     let saved = {};
@@ -83,8 +104,7 @@
         transform(draggedPiece, kind === "rotate" ? rotate : flip);
       },
       move(x, y, cell) {
-        previewX = x;
-        previewY = y;
+        preview.style.setProperty("transform", `translate3d(${x}px, ${y}px, 0)`);
         hoverRow = cell?.row ?? null;
         hoverCol = cell?.col ?? null;
       },
@@ -321,7 +341,7 @@
         {#each row as cell, c (c)}
           <button
             class="circle"
-            class:hovered={hoverShape?.[r - hoverRow]?.[c - hoverCol] === 1}
+            bind:this={circles[r][c]}
             style:background-color={cell && cell !== draggedPiece
               ? pieces[cell].color
               : "var(--piece-color)"}
@@ -370,11 +390,7 @@
   </div>
 
   {#if draggedPiece}
-    <div
-      class="drag-preview"
-      style:transform={`translate3d(${previewX}px, ${previewY}px, 0)`}
-      aria-hidden="true"
-    >
+    <div class="drag-preview" bind:this={preview} aria-hidden="true">
       <div class="drag-preview-inner">
         {#each shapes[draggedPiece] as row, r (r)}
           <div class="piece-row">
@@ -443,7 +459,7 @@
   .circle:focus:not(:focus-visible) {
     outline: none;
   }
-  .circle.hovered {
+  .circle:global(.hovered) {
     opacity: 0.2;
   }
   .pieces {
@@ -496,6 +512,7 @@
     position: fixed;
     top: 0;
     left: 0;
+    transform: translate3d(-9999px, -9999px, 0);
     pointer-events: none;
     z-index: 9999;
     will-change: transform;
