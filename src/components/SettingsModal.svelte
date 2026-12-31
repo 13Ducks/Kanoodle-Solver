@@ -1,12 +1,14 @@
 <script>
     import { createEventDispatcher, tick } from "svelte";
-    import { editions, pieces } from "../lib/pieces.js";
+    import { canCoverArea, editions, pieceNames } from "../lib/pieces.js";
+    import PiecePreview from "./PiecePreview.svelte";
 
     const dispatch = createEventDispatcher();
 
     export let isLightMode = false;
     export let timerEnabled = false;
     export let edition = "classic";
+    export let excluded = [];
     export let findAllSolutionsEnabled = false;
     export let randomPieceCount = 2;
     export let countdownActive = false;
@@ -47,6 +49,13 @@
     function toggleFindAll() {
         findAllSolutionsEnabled = !findAllSolutionsEnabled;
         dispatch("toggleFindAll");
+    }
+
+    function toggleExcluded(name) {
+        const next = excluded.includes(name)
+            ? excluded.filter((piece) => piece !== name)
+            : [...excluded, name];
+        dispatch("changeExcluded", next);
     }
 
     function selectMinutes(min) {
@@ -182,36 +191,53 @@
                                 <div class="bonus-preview">
                                     Bonus pieces
                                     {#each editions[edition].bonus as name (name)}
-                                        {@const shape = pieces[name].shape}
-                                        <svg
-                                            width={shape[0].length * 10}
-                                            height={shape.length * 10}
-                                            aria-hidden="true"
-                                        >
-                                            {#each shape as row, r (r)}
-                                                {#each row as filled, c (c)}
-                                                    {#if filled}
-                                                        <circle
-                                                            cx={c * 10 + 5}
-                                                            cy={r * 10 + 5}
-                                                            r={isLightMode
-                                                                ? 4
-                                                                : 4.5}
-                                                            fill={pieces[name]
-                                                                .color}
-                                                            stroke={isLightMode
-                                                                ? "none"
-                                                                : "#888"}
-                                                        />
-                                                    {/if}
-                                                {/each}
-                                            {/each}
-                                        </svg>
+                                        <PiecePreview {name} {isLightMode} />
                                     {/each}
                                 </div>
                             {/if}
                         </div>
                     </div>
+                    {#if editions[edition].bonus.length}
+                        <details class="exclusions">
+                            <summary>
+                                Exclude pieces
+                                {#if excluded.length}({excluded.length}){/if}
+                            </summary>
+                            <p>
+                                Tap a piece to remove it from the board and
+                                solutions. Tap again to allow it.
+                                {#if countdownActive}
+                                    Changing pieces ends your challenge.
+                                {/if}
+                            </p>
+                            <div class="piece-options">
+                                {#each pieceNames(edition) as name (name)}
+                                    <button
+                                        aria-label={`Exclude piece ${name}`}
+                                        aria-pressed={excluded.includes(name)}
+                                        on:click={() => toggleExcluded(name)}
+                                    >
+                                        <PiecePreview {name} {isLightMode} />
+                                    </button>
+                                {/each}
+                            </div>
+                            {#if excluded.length}
+                                {#if !canCoverArea(pieceNames(edition, excluded))}
+                                    <p role="alert">
+                                        These pieces can’t fill exactly 55
+                                        spaces. Allow more pieces to solve.
+                                    </p>
+                                {/if}
+                                <button
+                                    class="toggle-btn"
+                                    on:click={() =>
+                                        dispatch("changeExcluded", [])}
+                                >
+                                    Clear exclusions
+                                </button>
+                            {/if}
+                        </details>
+                    {/if}
                     <div class="setting-row">
                         <span class="setting-label">
                             Find all solutions
@@ -481,6 +507,49 @@
         gap: 10px;
         margin-top: 6px;
         font-size: 0.8rem;
+    }
+
+    .exclusions {
+        font-size: 0.85rem;
+        padding-block: 6px;
+    }
+
+    .exclusions summary {
+        cursor: pointer;
+    }
+
+    .piece-options {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+        margin-bottom: 10px;
+    }
+
+    .piece-options button {
+        display: grid;
+        place-items: center;
+        position: relative;
+        padding: 4px;
+        height: 50px;
+        border-color: var(--piece-color);
+        touch-action: manipulation;
+    }
+
+    .piece-options button:hover {
+        border-color: var(--text-color);
+    }
+
+    .piece-options [aria-pressed="true"] :global(svg) {
+        opacity: 0.35;
+    }
+
+    .piece-options [aria-pressed="true"]::after {
+        content: "";
+        position: absolute;
+        width: 48px;
+        height: 2px;
+        background: var(--text-color);
+        transform: rotate(-40deg);
     }
 
     .toggle-btn {

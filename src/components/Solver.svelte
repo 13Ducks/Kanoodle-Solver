@@ -4,6 +4,7 @@
 
   export let board;
   export let edition;
+  export let excluded;
   export let findAllSolutionsEnabled;
   export let onResult;
   export let onReset;
@@ -69,7 +70,7 @@
       };
       job.postMessage({
         board: random ? emptyBoard() : board,
-        options: { edition, findAll, countOnly },
+        options: { edition, excluded, findAll, countOnly },
       });
     } catch {
       invalidate("Could not start the solver. Please try again.");

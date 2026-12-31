@@ -94,8 +94,11 @@
   <details>
     <summary>How do I use the black Fan Edition pieces?</summary>
     <p>
-      Tap the gear in the top right and switch <b>Game edition</b> to Fan Edition or Magenta Fan Edition.
-      Not sure which one you have? Pick the one whose two black pieces match yours.
+      Tap the gear in the top right and switch <b>Game edition</b> to Fan Edition or Magenta Fan
+      Edition. Not sure which one you have? Pick the one whose two black pieces match yours. Choose
+      <b>Both Fan Editions</b>
+      to mix all four. If your puzzle leaves out specific pieces, select them under
+      <b>Exclude pieces</b>.
     </p>
   </details>
 
