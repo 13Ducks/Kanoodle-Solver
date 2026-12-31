@@ -510,8 +510,11 @@ test("switching editions swaps only the bonus pair and keeps classic placements"
   await click(get(".gear-btn"));
   expect(get("#edition").value).toBe("classic");
   expect(get(".bonus-preview")).toBeNull();
+  expect(get(".exclusions")).toBeNull();
   expect(all(".piece")).toHaveLength(12);
   await chooseEdition("magenta");
+  expect(get(".exclusions").open).toBe(false);
+  expect(all(".piece:enabled")).toHaveLength(13);
   expect(all(".bonus-preview svg").map((el) => el.childElementCount)).toEqual([5, 4]);
   expect(
     all(".piece")
@@ -539,6 +542,76 @@ test("switching editions swaps only the bonus pair and keeps classic placements"
   await chooseEdition("classic");
   expect(get(".bonus-preview")).toBeNull();
   expect(all(".piece")).toHaveLength(12);
+});
+
+test("both packs keep shared placements; excluding a placed piece is reversible", async () => {
+  await click(get(".gear-btn"));
+  await chooseEdition("fan");
+  await click(get(".close-btn"));
+  await click(get(".piece-m"));
+  await click(cell(0, 0));
+  await click(get(".gear-btn"));
+  await chooseEdition("combined");
+  expect(all(".bonus-preview svg")).toHaveLength(4);
+  expect(all(".piece")).toHaveLength(16);
+  expect(cell(0, 1).dataset.piece).toBe("m");
+  await click(get(".close-btn"));
+  await click(button("Solve"));
+  await click(get(".gear-btn"));
+  await click(get(".exclusions summary"));
+  await click(get('[aria-label="Exclude piece m"]'));
+  expect(job.terminate).toHaveBeenCalledOnce();
+  expect(cell(0, 1).dataset.piece).toBe("");
+  await click(get(".close-btn"));
+  expect(get(".piece-m").disabled).toBe(true);
+  await pointer("pointerdown", get(".piece-m"));
+  expect(capture).toBeNull();
+  await click(get('[aria-label="Undo"]'));
+  expect(cell(0, 1).dataset.piece).toBe("m");
+  await click(get('[aria-label="Redo"]'));
+  expect(location.hash).toBe("#p=1.combined.-m");
+  await click(get(".gear-btn"));
+  await click(get(".exclusions summary"));
+  await click(button("Clear exclusions"));
+  expect(get(".piece-m").disabled).toBe(false);
+  await click(get('[aria-label="Exclude piece I"]'));
+  await chooseEdition("classic");
+  expect(location.hash).toBe("#p=1.classic");
+  expect(all(".piece:enabled")).toHaveLength(12);
+});
+
+test("exclusions survive reload and apply to hints, checks and generated games", async () => {
+  await click(get(".gear-btn"));
+  await chooseEdition("fan");
+  await click(get(".exclusions summary"));
+  await click(get('[aria-label="Exclude piece I"]'));
+  await click(get('[aria-label="Exclude piece S"]'));
+  expect(get(".exclusions [role=alert]")).not.toBeNull();
+  await click(get('[aria-label="Exclude piece S"]'));
+  expect(get(".exclusions [role=alert]")).toBeNull();
+  app.$destroy();
+  history.replaceState(null, "", "/");
+  mount();
+  expect(get(".piece-I").disabled).toBe(true);
+  for (const label of ["Solvable?", "Hint", "Random Game", "Solve"]) {
+    await click(button(label));
+    expect(job.request.options.excluded).toEqual(["I"]);
+    await job.respond();
+    expect(parsePuzzle(location.hash).board.flat()).not.toContain("I");
+  }
+  await click(get(".gear-btn"));
+  await click(get(".primary-btn"));
+  expect(job.request.options.excluded).toEqual(["I"]);
+  await job.respond();
+  app.$destroy();
+  mount();
+  vi.setSystemTime(Date.now() + 180000);
+  document.dispatchEvent(new Event("visibilitychange"));
+  await tick();
+  const cells = parsePuzzle(location.hash).board.flat();
+  expect(cells).not.toContain(null);
+  expect(cells).not.toContain("I");
+  expect(get(".piece-I").disabled).toBe(true);
 });
 
 test("the old bonus switch migrates to Fan Edition and Magenta survives reload", async () => {

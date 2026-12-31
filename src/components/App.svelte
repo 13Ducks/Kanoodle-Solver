@@ -33,6 +33,7 @@
   let isLightMode = false;
   let timerEnabled = false;
   let edition = "classic";
+  let excluded = [];
   let findAllSolutionsEnabled = false;
   let randomPieceCount = 2;
   let sidebarOpen = false;
@@ -61,7 +62,7 @@
 
   $: activePieceKeys = pieceNames(edition);
   $: placed = new Set(board.flat().filter(Boolean));
-  $: hash = puzzleHash(edition, board, shapes);
+  $: hash = puzzleHash(edition, board, shapes, excluded);
   $: if (settingsLoaded) {
     if (location.hash !== hash) replaceUrl(hash);
     saveProgress({ hash, timer, assisted, challenge, edition, shapes, placed });
@@ -176,7 +177,7 @@
 
   // Boards and shapes are replaced, never mutated. History can safely share them.
   function snapshot() {
-    return { board, shapes, edition, assisted, timer, challenge };
+    return { board, shapes, edition, excluded, assisted, timer, challenge };
   }
 
   function remember() {
@@ -192,6 +193,7 @@
     board = state.board;
     shapes = state.shapes;
     edition = state.edition;
+    excluded = state.excluded;
     assisted = state.assisted ?? false;
     timer = state.timer ?? startTimer();
     challenge = state.challenge ?? null;
@@ -316,15 +318,18 @@
     if (board.every((row) => row.every(Boolean))) finishGame();
   }
 
-  function changeEdition({ detail: nextEdition }) {
-    if (edition === nextEdition) return;
+  function changePieces(nextEdition, nextExcluded) {
     drag.cancel();
     selectedPiece = null;
     solver.invalidate();
     if (challenge) cancelChallenge();
     remember();
-    for (const name of editions[edition].bonus) board = withoutPiece(board, name);
     edition = nextEdition;
+    excluded = nextExcluded;
+    const allowed = pieceNames(edition, excluded);
+    for (const name of placed) {
+      if (!allowed.includes(name)) board = withoutPiece(board, name);
+    }
   }
 
   function transform(name, operation) {
@@ -468,10 +473,12 @@
       bind:isLightMode
       bind:timerEnabled
       {edition}
+      {excluded}
       bind:findAllSolutionsEnabled
       bind:randomPieceCount
       countdownActive={!!challenge}
-      on:changeEdition={changeEdition}
+      on:changeEdition={(e) => changePieces(e.detail, [])}
+      on:changeExcluded={(e) => changePieces(edition, e.detail)}
       on:toggleFindAll={() => solver.invalidate()}
       on:startChallenge={(e) => solver.run("random", e.detail.minutes)}
     />
@@ -505,15 +512,16 @@
   <div class="pieces" style:--columns={activePieceKeys.length / 2}>
     {#each activePieceKeys as name (name)}
       {@const shape = pieces[name].shape}
+      {@const isExcluded = excluded.includes(name)}
       <div class="piece-container" style:--span={Math.max(shape.length, shape[0].length)}>
         <button
           class="piece piece-{name}"
           class:bonus={editions[edition].bonus.includes(name)}
           class:selected={selectedPiece === name}
           class:dragging={draggedPiece === name}
-          disabled={placed.has(name) && draggedPiece !== name}
+          disabled={isExcluded || (placed.has(name) && draggedPiece !== name)}
           data-piece={name}
-          aria-label={`Piece ${name}`}
+          aria-label={`Piece ${name}${isExcluded ? ", excluded" : ""}`}
           aria-pressed={selectedPiece === name}
           on:click={() => select(name)}
         >
@@ -528,12 +536,16 @@
             </span>
           {/each}
         </button>
-        <div class="piece-buttons">
-          <button disabled={placed.has(name)} on:click={() => transform(name, rotate)}
-            >Rotate</button
-          >
-          <button disabled={placed.has(name)} on:click={() => transform(name, flip)}>Flip</button>
-        </div>
+        {#if isExcluded}
+          <small>Excluded</small>
+        {:else}
+          <div class="piece-buttons">
+            <button disabled={placed.has(name)} on:click={() => transform(name, rotate)}
+              >Rotate</button
+            >
+            <button disabled={placed.has(name)} on:click={() => transform(name, flip)}>Flip</button>
+          </div>
+        {/if}
       </div>
     {/each}
   </div>
@@ -572,6 +584,7 @@
     bind:this={solver}
     {board}
     {edition}
+    {excluded}
     {findAllSolutionsEnabled}
     onResult={applyResult}
     onReset={() => newGame()}

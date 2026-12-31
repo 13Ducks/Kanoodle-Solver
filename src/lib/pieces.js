@@ -34,10 +34,22 @@ export const editions = {
   classic: { label: "Classic", bonus: [] },
   fan: { label: "Fan Edition", bonus: ["m", "M"] },
   magenta: { label: "Magenta Fan Edition", bonus: ["F", "Z"] },
+  combined: { label: "Both Fan Editions", bonus: ["m", "M", "F", "Z"] },
 };
 
-export function pieceNames(edition = "classic") {
-  return [...Object.keys(classicPieces), ...editions[edition].bonus];
+export function pieceNames(edition = "classic", excluded = []) {
+  const names = [...Object.keys(classicPieces), ...editions[edition].bonus];
+  return excluded.length ? names.filter((name) => !excluded.includes(name)) : names;
+}
+
+// Even with enough pieces, their sizes may not add up to exactly the space left.
+export function canCoverArea(names, area = ROWS * COLS) {
+  const totals = new Set([0]);
+  for (const name of names) {
+    const size = pieces[name].shape.flat().filter(Boolean).length;
+    for (const total of [...totals]) totals.add(total + size);
+  }
+  return totals.has(area);
 }
 
 export function rotate(shape) {

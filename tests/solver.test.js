@@ -29,7 +29,7 @@ test("the tray cycles through each unique orientation exactly once", () => {
   expect(pieces.Z.orientations).toHaveLength(4);
 });
 
-test.each(["classic", "fan", "magenta"])(
+test.each(["classic", "fan", "magenta", "combined"])(
   "distinct solutions preserve the clues and use only the %s set",
   (edition) => {
     const board = place(emptyBoard(), "S", pieces.S.shape, 0, 0);
@@ -64,6 +64,24 @@ test("a board missing only M has one completion, including in count-only mode", 
     solutions: [],
     limitReached: false,
   });
+  expect(solve(partial, { ...options, excluded: ["M"], countOnly: true }).count).toBe(0);
+  expect(solve(board, { ...options, excluded: ["M"] }).count).toBe(0);
+});
+
+test("combined can use all four bonus pieces together in place of four classics", () => {
+  const excluded = ["X", "V", "I", "S"];
+  const result = solve(emptyBoard(), { edition: "combined", excluded, findAll: true, limit: 3 });
+  expect(result.count).toBe(3);
+  for (const board of result.solutions) {
+    const cells = board.flat();
+    expect(cells).toEqual(expect.arrayContaining(["m", "M", "F", "Z"]));
+    for (const name of excluded) expect(cells).not.toContain(name);
+  }
+});
+
+test("an impossible selection returns no solutions even if there are 56 cells left", () => {
+  const result = solve(emptyBoard(), { edition: "fan", excluded: ["S", "I"] });
+  expect(result).toEqual({ solutions: [], count: 0, limitReached: false });
 });
 
 test("only Magenta can fill this gap with its F and Z pieces", () => {

@@ -1,4 +1,4 @@
-import { COLS, ROWS, pieceNames, pieces, shuffled } from "../lib/pieces.js";
+import { COLS, ROWS, canCoverArea, pieceNames, pieces, shuffled } from "../lib/pieces.js";
 
 // Column-first backtracking inspired by Lutz Tautenhahn's Noodle Solver.
 // Index each placement by its first occupied square, not its bounding box.
@@ -24,9 +24,9 @@ const placements = Object.keys(pieces).flatMap(placementsFor);
 
 export function solve(
   board,
-  { edition = "classic", findAll = false, countOnly = false, limit = 1000 } = {},
+  { edition = "classic", excluded = [], findAll = false, countOnly = false, limit = 1000 } = {},
 ) {
-  const available = new Set(pieceNames(edition));
+  const available = new Set(pieceNames(edition, excluded));
   const grid = [];
   for (let col = 0; col < COLS; col++) {
     for (let row = 0; row < ROWS; row++) {
@@ -34,6 +34,13 @@ export function solve(
       grid.push(name);
       available.delete(name);
     }
+  }
+  if (
+    excluded.length &&
+    (excluded.some((name) => grid.includes(name)) ||
+      !canCoverArea(available, grid.filter((cell) => !cell).length))
+  ) {
+    return { solutions: [], count: 0, limitReached: false };
   }
 
   const choices = grid.map(() => []);
